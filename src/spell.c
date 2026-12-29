@@ -1060,6 +1060,20 @@ int ks_spell_correct_in_context(const wchar_t *word, const wchar_t *before, cons
     }
     result->candidate_count = search.distinct;
     if (!convincing(&search, &policy, length, &runner_up_score)) return 0;
+    /* Without context, do not split a Persian token or substitute an
+       unrelated key. Adjacent keys, swaps and omissions still need a
+       clear lead when several frequent alternatives exist. */
+    if (level == KS_SPELL_BALANCED && lexicon->language == KS_LANG_PERSIAN &&
+        (!before || !*before) && (!after || !*after) && search.best.slips == 1) {
+        int evidence=search.best.bonus;
+        if ((search.best.kind == KS_SPELL_KIND_SPLIT && search.best.rank < 50) || evidence < KS_BONUS_MISSING_OTHER)
+            return 0;
+        if ((evidence == KS_BONUS_ADJACENT || evidence == KS_BONUS_TRANSPOSE ||
+             evidence == KS_BONUS_MISSING_OTHER || evidence == KS_BONUS_MISSING_DOUBLED) &&
+            ((length <= 5 && search.best.rank < 40) ||
+             (search.distinct >= 5 && search.best.score-runner_up_score < 22)))
+            return 0;
+    }
     finish(result, &search, runner_up_score);
     return 1;
 }

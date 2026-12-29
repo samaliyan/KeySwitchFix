@@ -12,7 +12,7 @@
 #include "paths.h"
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"4.4.0"
+#define APP_VERSION L"5.0.0"
 #define APP_WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 #define WM_APP_EXIT (WM_APP + 9)
 
@@ -712,7 +712,7 @@ static void purge_data_folder(const wchar_t *folder) {
         L"settings.ini", L"personal-dictionary.txt", L"snippets.txt", L"snippets.txt.bak",
         L"stats.ini", L"writing-memory.txt", L"settings.ini.tmp", L"stats.ini.tmp",
         L"personal-dictionary.txt.tmp", L"snippets.txt.tmp", L"snippets.txt.bak.tmp",
-        L"writing-memory.txt.tmp"
+        L"writing-memory.txt.tmp", L"preferences-v5.txt", L"preferences-v5.txt.tmp", L"update-check.ini", L"decisions.bin", L"decisions.bin.tmp"
     };
     size_t i;
     wchar_t path[MAX_PATH];

@@ -11,6 +11,19 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
+## Version 5.0.0 • Local candidate
+
+Open **Writing preferences and profiles** from the tray, or **My words → Manage**.
+New modes start off. Choose **Apply options** to enable them. Profile saves and
+dictionary edits apply immediately.
+
+- Suggestions offer uncertain single-word repairs after Space for four seconds. Tab accepts and Esc dismisses. Technical-word protection and suggestions defer correction to word boundaries.
+- Feedback adjusts scores per application. Enable Keep decisions on this PC to save decisions under your Windows account using DPAPI. Reset clears these decisions. The explanation option shows the latest tracked single-word decision, including the heuristic score, inside preferences.
+- Up to 64 profiles control layout timing, spelling level, language bias and feedback learning by executable name. Exclusions take precedence.
+- Search, rename by double-click, remove a selection or exchange one-word-per-line UTF-8 lists. The personal list stops at 1,024 entries without silently replacing older entries.
+- Ctrl + Win + Z supports automatic or forced direction. Choose Z, Y, J or U. Smart mode preserves known words and technical terms. Ctrl + Win + X optionally applies conservative Persian spacing rules. With preview enabled, F8 sends the paste and Esc cancels within ten seconds. Supported HTML fragments retain markup. Windows RichEdit processes compatible multiline RTF selections, including changes in length. Both input and output are limited to 65,536 UTF-16 units. Complex or slow conversions are cancelled. Unsupported selections are declined. Destination applications may interpret formatting differently.
+- For the self-contained source archive run `pwsh -File ./build-windows.ps1 -UseBundledData` with Python and Zig on Windows. The normal repository build regenerates the data instead.
+
 ## What it does
 
 KeySwitchFix notices when a word or sentence fragment was typed using the wrong
@@ -140,7 +153,7 @@ inferred from the available keys or context alone.
 - **Exclude this app** from the tray menu and `Ctrl + Win + K` to pause/resume
 - English-only dashboard (settings apply instantly), tray controls and a Statistics page with diagnostics
 - Per-user installer, desktop/Start Menu shortcuts, startup option, and clean uninstaller
-- No network access, telemetry, cloud processing, typed-text log, or background service (the opt-in writing memory keeps only word counts and repairs, on your PC)
+- Local text processing. Only the optional update check uses the network. No telemetry or background service.
 - Compact native executable with all word resources embedded
 
 ## Language pairs
@@ -218,10 +231,9 @@ If correction does not occur, open the dashboard and confirm:
 KeySwitchFix processes only the current word and the current sentence in
 memory, bounded to 32 words or 512 characters. That history is discarded on
 caret movement, mouse clicks, window changes, sentence termination, or
-unsupported punctuation. It does not include network code and never stores
-typed text; the only exception is the optional writing memory (off by
-default), which keeps word counts and your hand repairs in a file on your PC
-that you can open, edit or delete. Password fields (standard Windows fields,
+unsupported punctuation. Text processing is local. The optional update check connects to GitHub through WinHTTP.
+Personal words and optional writing memory are stored locally. Application profiles include executable names.
+Password fields (standard Windows fields,
 and browser fields that report themselves as protected through
 accessibility), password managers and remote-desktop windows are skipped. See
 [Privacy design](docs/PRIVACY.md) and [Security policy](SECURITY.md).

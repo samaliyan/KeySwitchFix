@@ -14,11 +14,15 @@
 #         dist\languages\*.kslang (language packs, also inside Setup)
 #
 # The hook and Setup simulations (tests\app_sim.c, tests\installer_sim.c)
-# run on Linux only; GitHub runs them with build-native.sh.
+# also run on Windows using the same stub API.
 
 param(
     [string]$Zig = "",
     [switch]$SkipTests,
+    [switch]$SignedRelease,
+    [string]$SigningThumbprint,
+    [string]$TimestampUrl,
+    [switch]$UseBundledData,
     # Fail when the language packs cannot be built (as the GitHub release
     # does); also set by KSF_REQUIRE_LANGUAGE_PACKS=1.
     [switch]$RequirePacks
@@ -27,6 +31,18 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
+
+if ($SignedRelease -and ($SkipTests -or $SigningThumbprint -notmatch '^[A-Fa-f0-9]{40}$' -or
+    $TimestampUrl -notmatch '^https://[^/ ]+')) { throw "SignedRelease requires tests, SigningThumbprint and HTTPS TimestampUrl" }
+function Sign-ReleaseFile([string]$Name) {
+    if (!$SignedRelease) { return }
+    $path = Join-Path $root "dist\$Name"
+    Run "signtool.exe" @("sign","/sha1",$SigningThumbprint,"/fd","SHA256","/tr",$TimestampUrl,"/td","SHA256",$path)
+    Run "signtool.exe" @("verify","/pa","/all",$path)
+    $signature = Get-AuthenticodeSignature -LiteralPath $path
+    if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or
+        $signature.SignerCertificate.Thumbprint -ne $SigningThumbprint) { throw "Signature verification failed for $Name" }
+}
 
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 function Fail($text) { Write-Host "`nFAILED: $text" -ForegroundColor Red; exit 1 }
@@ -55,8 +71,10 @@ Step "Tools"
 & $Zig version
 if ($LASTEXITCODE -ne 0) { Fail "zig did not run" }
 
+if (-not $UseBundledData) {
 $env:ZIG_GLOBAL_CACHE_DIR = "$env:TEMP\keyswitchfix-zig-global"
 $env:ZIG_LOCAL_CACHE_DIR  = "$env:TEMP\keyswitchfix-zig-local"
+}
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 
 # --- spelling rank tables (wordfreq) ---------------------------------------
@@ -70,7 +88,7 @@ if (-not $rankStale) {
         if ((Get-Item $rankInput).LastWriteTimeUtc -gt $oldest) { $rankStale = $true }
     }
 }
-if ($rankStale) {
+if ($rankStale -and !$UseBundledData) {
     Step "Installing wordfreq 3.1.1 (only needed once) and generating rank tables"
     & $python -m pip install --quiet wordfreq==3.1.1
     if ($LASTEXITCODE -ne 0) { Fail "pip install wordfreq==3.1.1" }
@@ -91,7 +109,7 @@ if (-not $wideStale) {
         if ((Get-Item $wideInput).LastWriteTimeUtc -gt $oldestWide) { $wideStale = $true }
     }
 }
-if ($wideStale) {
+if ($wideStale -and !$UseBundledData) {
     Step "Generating the wide lexicons (wordfreq 3.1.1)"
     & $python -m pip install --quiet wordfreq==3.1.1
     if ($LASTEXITCODE -ne 0) { Fail "pip install wordfreq==3.1.1" }
@@ -104,12 +122,16 @@ Run $python @("tests\verify_metadata.py")
 
 # --- language packs (wordfreq) ----------------------------------------------
 Step "Language packs"
+if ($UseBundledData) {
+    if (@(Get-ChildItem dist\languages -Filter *.kslang).Count -ne 14) { Fail "Missing bundled language packs" }
+} else {
 if (Test-Path dist\languages) { Remove-Item -Recurse -Force dist\languages }
 New-Item -ItemType Directory -Force -Path dist\languages | Out-Null
 if ($RequirePacks -or $env:KSF_REQUIRE_LANGUAGE_PACKS -eq "1") {
     Run $python @("tools\build_language_pack.py", "--out", "dist\languages")
 } else {
     Run $python @("tools\build_language_pack.py", "--out", "dist\languages", "--if-available")
+}
 }
 Run $python @("tools\build_language_pack.py", "--bundle", "dist\languages", "--bundle-out", "dist\languages.bundle")
 
@@ -118,6 +140,9 @@ $common = @("cc", "-target", "x86_64-windows-gnu", "-DUNICODE", "-D_UNICODE", "-
 
 # --- native tests (compiled with zig for Windows, run here) -----------------
 if (-not $SkipTests) {
+    Step "V5 policy regressions"
+    Run $Zig ($common + @("src\core.c", "tests\policy_tests.c", "-o", "dist\policy_tests.exe"))
+    Run "dist\policy_tests.exe" @()
     Step "Core tests"
     Run $Zig ($common + @("src\core.c", "tests\core_tests.c", "-o", "dist\core_tests.exe"))
     Run "dist\core_tests.exe" @()
@@ -154,7 +179,26 @@ Run $Zig @("rc", "/:auto-includes", "gnu", "/c", "65001", "/fo", "app.res", "app
 Pop-Location
 Run $Zig ($common + @("src\app.c", "src\core.c", "src\spell.c", "src\typing.c", "src\domain.c", "src\memory.c", "resources\app.res",
           "-o", "dist\KeySwitchFix.exe",
-          "-luser32", "-lgdi32", "-lcomctl32", "-lshell32", "-ladvapi32", "-lole32", "-loleaut32", "-loleacc", "-luxtheme", "-ldwmapi", "-lwinhttp", "-Wl,/subsystem:windows"))
+          "-luser32", "-lgdi32", "-lcomctl32", "-lshell32", "-ladvapi32", "-lole32", "-loleaut32", "-loleacc", "-luxtheme", "-ldwmapi", "-lcrypt32", "-lcomdlg32", "-lwinhttp", "-Wl,/subsystem:windows"))
+
+if (-not $SkipTests) {
+    Step "Simulated keyboard and installer"
+    & $python tests\win32sim\generate_weak.py tests\win32sim\windows.h tests\win32sim\oleacc.h |
+        Set-Content -Encoding ascii dist\weak.c
+    if ($LASTEXITCODE -ne 0) { Fail "Stub generation failed" }
+    $simulation = @("cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+        "-Wno-inconsistent-dllimport", "-Itests/win32sim", "-Isrc", "-Iresources", "-DUNICODE", "-D_UNICODE",
+        "-DGetLastError=SimGetLastError", "-DSetLastError=SimSetLastError", "-O1", "dist\weak.c")
+    Run $Zig ($simulation + @("tests\app_sim.c", "src\core.c", "src\spell.c", "src\typing.c", "src\domain.c", "src\memory.c", "-o","dist\app_sim.exe"))
+    Run "dist\app_sim.exe" @()
+    Run $Zig ($simulation + @("tests\installer_sim.c", "-o","dist\installer_sim.exe"))
+    Run "dist\installer_sim.exe" @()
+    Step "Windows V5 integration"
+    Run $Zig ($common + @("tests\windows_v5.c", "src\core.c", "src\spell.c", "src\typing.c", "src\domain.c", "src\memory.c", "resources\app.res",
+          "-o", "dist\windows_v5.exe",
+          "-luser32", "-lgdi32", "-lcomctl32", "-lshell32", "-ladvapi32", "-lole32", "-loleaut32", "-loleacc", "-luxtheme", "-ldwmapi", "-lcrypt32", "-lcomdlg32", "-lwinhttp", "-Wl,/subsystem:console"))
+    Run "dist\windows_v5.exe" @()
+}
 
 Step "KeySwitchFix-Uninstall.exe"
 Push-Location resources
@@ -164,6 +208,8 @@ Run $Zig ($common + @("src\installer.c", "resources\uninstaller.res",
           "-o", "dist\KeySwitchFix-Uninstall.exe",
           "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-Wl,/subsystem:windows"))
 
+Sign-ReleaseFile "KeySwitchFix.exe"
+Sign-ReleaseFile "KeySwitchFix-Uninstall.exe"
 Step "KeySwitchFix-Setup.exe"
 Push-Location resources
 Run $Zig @("rc", "/:auto-includes", "gnu", "/c", "65001", "/fo", "installer.res", "installer.rc")
@@ -172,6 +218,7 @@ Run $Zig ($common + @("src\installer.c", "resources\installer.res",
           "-o", "dist\KeySwitchFix-Setup.exe",
           "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-Wl,/subsystem:windows"))
 
+Sign-ReleaseFile "KeySwitchFix-Setup.exe"
 Step "PE verification"
 Run $python @("tests\verify_pe.py")
 

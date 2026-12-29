@@ -1,0 +1,194 @@
+"""Authorized interactive test only, from repo root with pywin32 installed."""
+import os,sys,time,subprocess,hashlib,winreg,ctypes
+from pathlib import Path
+import win32api as api,win32gui as gui,win32process as proc,win32clipboard as clip
+import win32com.client as com
+fast=sys.argv[1:]==['--allow-desktop','--rapid']
+if not fast and sys.argv[1:]!=['--allow-desktop']:
+    raise SystemExit('Requires --allow-desktop and an idle desktop')
+def require(test,reason):
+    if not test: raise RuntimeError(reason)
+def wait(t):
+    until=time.monotonic()+t
+    while time.monotonic()<until:
+        gui.PumpWaitingMessages()
+        time.sleep(.015)
+def find():
+    return gui.FindWindow('KeySwitchFix.MainWindow.2',None)
+def pid(w):
+    return proc.GetWindowThreadProcessId(w)[1]
+def stop(w):
+    handle=api.OpenProcess(0x100000,False,pid(w))
+    gui.PostMessage(w,0x8009,0,0)
+    import win32event
+    require(win32event.WaitForSingleObject(handle,8000)==0,'Exit timed out')
+def path(w):
+    h=api.OpenProcess(0x410,False,pid(w))
+    return Path(proc.GetModuleFileNameEx(h,0))
+def readclip():
+    for i in range(20):
+        try:clip.OpenClipboard();break
+        except Exception:wait(.05)
+    else: raise RuntimeError('Clipboard busy')
+    try:
+        f=0;values={}
+        while (f:=clip.EnumClipboardFormats(f)):
+            if f in (1,7,16):continue
+            require(f==13 or f>=49152,'Unsupported prior format')
+            x=clip.GetClipboardData(f)
+            require(isinstance(x,(str,bytes)),'Cannot back up format')
+            values[f]=x
+        return values
+    finally:clip.CloseClipboard()
+def fire(w,key):
+    wait(.45)
+    require(gui.GetForegroundWindow()==w,'Test target not foreground')
+    require(not any(api.GetAsyncKeyState(k)&32768 for k in (16,17,18,91,92)),'Modifiers active')
+    before=readclip()
+    seq=clip.GetClipboardSequenceNumber()
+    require(gui.GetForegroundWindow()==w,'Focus changed')
+    keys=[17,91,ord(key)]
+    try:
+        for k in keys:
+            api.keybd_event(k,api.MapVirtualKey(k,0),1 if k==91 else 0,0)
+            wait(0 if fast else .08)
+    finally:
+        for k in reversed(keys):
+            api.keybd_event(k,api.MapVirtualKey(k,0),3 if k==91 else 2,0)
+            wait(0 if fast else .06)
+    wait(2.6)
+    after=readclip()
+    if any(after.get(f)!=x for f,x in before.items()):
+        if after.get(13) in ['sghl','سلام','كي','کی','sghl\r\n','سلام\r\n']:
+            end=clip.GetClipboardSequenceNumber()
+            clip.OpenClipboard(holder)
+            try:
+                require(clip.GetClipboardSequenceNumber()==end,'Clipboard changed')
+                clip.EmptyClipboard()
+                for f,x in before.items():clip.SetClipboardData(f,x)
+            finally:clip.CloseClipboard()
+        raise RuntimeError('Clipboard not restored automatically')
+    if seq==clip.GetClipboardSequenceNumber():
+        gui.ShowWindow(find(),5);wait(.7)
+        print('Application status:',gui.GetWindowText(gui.GetDlgItem(find(),113)))
+    require(seq!=clip.GetClipboardSequenceNumber(),'No copy detected')
+    print('PASS Ctrl+Win+'+key+' clipboard cycle',flush=True)
+def activate(w):
+    wait(.2)
+    if gui.GetForegroundWindow()!=w:
+        try:gui.SetForegroundWindow(w)
+        except Exception:pass
+    if gui.GetForegroundWindow()!=w:
+        shell=com.Dispatch('WScript.Shell')
+        shell.SendKeys('%')
+        wait(.15)
+        gui.SetForegroundWindow(w)
+    wait(.25)
+    require(gui.GetForegroundWindow()==w,'Test window activation')
+def native():
+    w=gui.CreateWindow('EDIT','sghl',0x10cf0084,120,120,440,140,0,0,0,None)
+    try:
+        activate(w);gui.SetFocus(w)
+        for key,text,result in [('Z','sghl','سلام'),('Z','سلام','sghl'),('X','كي','کی')]:
+            gui.SetWindowText(w,text);gui.SendMessage(w,0xb1,0,-1)
+            fire(w,key)
+            require(gui.GetWindowText(w)==result,'Native result '+key)
+            print('PASS installed native editor '+key,flush=True)
+    finally:gui.DestroyWindow(w)
+def focus_cancel():
+    other=gui.CreateWindow('EDIT','keep',0x10cf0084,120,280,440,140,0,0,0,None)
+    w=gui.CreateWindow('EDIT','sghl',0x10cf0084,120,120,440,140,0,0,0,None)
+    try:
+        activate(w);gui.SetFocus(w);gui.SendMessage(w,0xb1,0,-1)
+        wait(.5)
+        require(gui.GetForegroundWindow()==w,'Test target not foreground')
+        require(not any(api.GetAsyncKeyState(k)&32768 for k in (16,17,18,91,92)),'Modifiers active')
+        seq=clip.GetClipboardSequenceNumber()
+        keys=[17,91,90]
+        try:
+            for k in keys:
+                api.keybd_event(k,api.MapVirtualKey(k,0),1 if k==91 else 0,0)
+                wait(.1)
+            gui.SetForegroundWindow(other);gui.SetFocus(other)
+            wait(.18)
+        finally:
+            for k in reversed(keys):
+                api.keybd_event(k,api.MapVirtualKey(k,0),3 if k==91 else 2,0)
+                wait(.05)
+        wait(1.6)
+        require(gui.GetForegroundWindow()==other and gui.GetWindowText(other)=='keep'
+                and gui.GetWindowText(w)=='sghl' and seq==clip.GetClipboardSequenceNumber(),
+                'Focus change did not cancel safely')
+        print('PASS focus change protected both fields and clipboard',flush=True)
+    finally:
+        gui.DestroyWindow(w);gui.DestroyWindow(other)
+def office(excel):
+    app=com.DispatchEx('Excel.Application' if excel else 'Word.Application')
+    doc=None
+    try:
+        app.DisplayAlerts=0
+        doc=app.Workbooks.Add() if excel else app.Documents.Add()
+        app.Visible=True
+        if excel:
+            cell=doc.Worksheets(1).Range('A1')
+            cell.Value2='sghl';cell.Font.Bold=True;cell.Select()
+            w=app.Hwnd
+        else:
+            app.Selection.TypeText('sghl');doc.Range(0,4).Bold=-1;doc.Range(0,4).Select()
+            w=app.ActiveWindow.Hwnd
+        activate(w)
+        fire(w,'Z')
+        if excel:require(cell.Value2=='سلام' and cell.Font.Bold,'Excel conversion')
+        else:require(doc.Content.Text.rstrip('\r')=='سلام' and doc.Range(0,4).Bold==-1,'Word conversion')
+        print('PASS installed hotkey '+('Excel' if excel else 'Word')+' bold',flush=True)
+    finally:
+        if doc is not None:doc.Close(False)
+        app.Quit()
+def browser():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel='chrome',headless=False)
+        try:
+            page=browser.new_page()
+            page.set_content('<title>KSF-live-synthetic</title><div contenteditable="true"><b>sghl</b></div>')
+            e=page.locator('div');e.click();page.keyboard.press("Control+a")
+            w=gui.GetForegroundWindow()
+            require('KSF-live-synthetic' in gui.GetWindowText(w),'Browser focus')
+            fire(w,'Z')
+            require(e.inner_text()=='سلام' and e.evaluate('e=>+getComputedStyle(e.firstElementChild).fontWeight>=600'),'Chrome conversion')
+            print('PASS installed hotkey Chrome bold',flush=True)
+        finally:browser.close()
+def startup():
+    try:return winreg.QueryValueEx(run,'KeySwitchFix')
+    except FileNotFoundError:return None
+run=winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\Run',0,winreg.KEY_QUERY_VALUE|winreg.KEY_SET_VALUE)
+saved=startup()
+holder=gui.CreateWindow('STATIC','',0,0,0,1,1,0,0,0,None)
+prior=find()
+old=Path(os.environ['LOCALAPPDATA'])/'Programs/KeySwitchFix/KeySwitchFix.exe'
+if prior:require(path(prior)==old,'Unexpected installed path')
+test=None
+try:
+    if prior:stop(prior)
+    out=subprocess.check_output(['dist/live_setup.exe'],env=dict(os.environ,KSF_HOTKEY_TEST='1'),text=True)
+    root=(Path('dist')/out.split('ROOT ')[1].strip()).resolve()
+    exe=root/'Programs/KeySwitchFix/KeySwitchFix.exe'
+    require(root.parent==Path('dist').resolve() and exe.read_bytes()==Path('dist/KeySwitchFix.exe').read_bytes(),'Installed file mismatch')
+    print('PASS installed executable SHA256',hashlib.sha256(exe.read_bytes()).hexdigest(),flush=True)
+    test=subprocess.Popen([exe],env=dict(os.environ,LOCALAPPDATA=str(root)))
+    wait(2)
+    require(find() and pid(find())==test.pid,'Test application did not start')
+    for _ in range(3 if fast else 1):native()
+    if not fast:
+        focus_cancel()
+        office(False)
+        office(True)
+        browser()
+finally:
+    if test and find() and pid(find())==test.pid:stop(find())
+    if startup()!=saved and saved is not None and startup() is None:winreg.SetValueEx(run,'KeySwitchFix',0,saved[1],saved[0])
+    if prior and not find():
+        subprocess.Popen([old]);wait(2)
+    if prior:require(find() and path(find())==old,'Original application did not resume')
+    require(saved==startup(),'Startup setting changed')
+    print('PASS restored prior application state and startup setting',flush=True)

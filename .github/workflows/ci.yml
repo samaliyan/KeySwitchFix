@@ -92,3 +92,21 @@ jobs:
             dist/KeySwitchFix.exe
             dist/SHA256SUMS.txt
             dist/languages/*.kslang
+
+  windows:
+    name: Windows native tests and dialogs
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and verify on Windows
+        shell: pwsh
+        run: |
+          python -m pip install ziglang==0.14.1 wordfreq==3.1.1
+          $zig = python -c "import ziglang,pathlib;print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
+          ./build-windows.ps1 -Zig $zig -RequirePacks

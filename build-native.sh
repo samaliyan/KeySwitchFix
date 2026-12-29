@@ -101,6 +101,7 @@ run_suite() {
 }
 
 run_suite core src/core.c tests/core_tests.c
+run_suite policy src/core.c tests/policy_tests.c
 run_suite spell src/core.c src/spell.c tests/spell_tests.c
 # The real tables: reported words, colloquial Persian, and the evaluation set.
 run_suite spell-real src/core.c src/spell.c tests/spell_real_tests.c
@@ -152,7 +153,7 @@ cd resources
 cd ..
 "$ZIG" cc -target x86_64-windows-gnu -DUNICODE -D_UNICODE -std=c11 -O2 \
   -Wall -Wextra -Werror -Isrc -Iresources src/app.c src/core.c src/spell.c src/typing.c src/domain.c src/memory.c resources/app.res \
-  -o dist/KeySwitchFix.exe -luser32 -lgdi32 -lcomctl32 -lshell32 -ladvapi32 -lole32 -loleaut32 -loleacc -luxtheme -ldwmapi -lwinhttp \
+  -o dist/KeySwitchFix.exe -luser32 -lgdi32 -lcomctl32 -lshell32 -ladvapi32 -lole32 -loleaut32 -loleacc -luxtheme -ldwmapi -lcrypt32 -lcomdlg32 -lwinhttp \
   -Wl,/subsystem:windows
 
 cd resources

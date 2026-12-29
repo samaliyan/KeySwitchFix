@@ -218,7 +218,31 @@ static void screen_back(void) {
     if (screen_length > 0) screen[--screen_length] = 0;
 }
 
+/* Clipboard simulation. No access to the user's real clipboard. */
+static DWORD clip_version=1;
+static int sim_bitmap,deny_input;
+static wchar_t *sim_clip;
+DWORD GetClipboardSequenceNumber(void) {return clip_version;}
+BOOL OpenClipboard(HWND owner) {(void)owner;return TRUE;}
+BOOL CloseClipboard(void) {return TRUE;}
+BOOL EmptyClipboard(void) {free(sim_clip);sim_clip=NULL;++clip_version;return TRUE;}
+HANDLE GetClipboardData(UINT fmt) {return fmt==CF_UNICODETEXT?sim_clip:NULL;}
+HANDLE SetClipboardData(UINT fmt,HANDLE h) {
+    if (fmt!=CF_UNICODETEXT) return NULL;
+    sim_clip=(wchar_t*)h;++clip_version;return h;
+}
+HGLOBAL GlobalAlloc(UINT f,size_t n) {(void)f;return malloc(n);}
+void *GlobalLock(HGLOBAL h) {return h;}
+BOOL GlobalUnlock(HGLOBAL h) {(void)h;return TRUE;}
+HGLOBAL GlobalFree(HGLOBAL h) {free(h);return NULL;}
+SIZE_T GlobalSize(HANDLE h) {return (wcslen((wchar_t *)h)+1)*sizeof(wchar_t);}
+UINT EnumClipboardFormats(UINT prior) {
+    if (!prior && sim_clip) return CF_UNICODETEXT;
+    return prior==CF_UNICODETEXT && sim_bitmap?CF_BITMAP:0;
+}
+int CountClipboardFormats(void) {return !!sim_clip+sim_bitmap;}
 UINT SendInput(UINT count, INPUT *inputs, int size) {
+    if (deny_input) return 0;
     UINT i;
     (void)size;
     for (i = 0; i < count; ++i) {
@@ -437,7 +461,23 @@ BOOL FindNextFileW(HANDLE search, WIN32_FIND_DATAW *found) {
 }
 BOOL FindClose(HANDLE search) { (void)search; return TRUE; }
 
-static const char *sim_dictionary_file = "/tmp/keyswitchfix-sim-personal-dictionary.txt";
+#ifdef __MINGW32__
+#define SIM_DICT "dist/ksf-sim-dictionary.txt"
+#else
+#define SIM_DICT "/tmp/keyswitchfix-sim-personal-dictionary.txt"
+#endif
+static const char *sim_dictionary_file=SIM_DICT;
+static int fail_save;
+BOOL FlushFileBuffers(HANDLE h) {return fflush((FILE *)h)==0;}
+BOOL MoveFileExW(LPCWSTR a,LPCWSTR b,DWORD flags) {
+    (void)a;(void)b;(void)flags;
+    if (fail_save) return FALSE;
+#ifdef __MINGW32__
+    remove(SIM_DICT);
+#endif
+    return rename(SIM_DICT ".tmp",SIM_DICT)==0;
+}
+BOOL DeleteFileW(LPCWSTR p) {(void)p;return remove(SIM_DICT ".tmp")==0;}
 
 HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, SECURITY_ATTRIBUTES *security,
                    DWORD disposition, DWORD flags, HANDLE templ) {
@@ -445,6 +485,9 @@ HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, SECURITY_ATTRIBUTES 
     const wchar_t *prefix = L"C:\\Sim\\languages\\";
     FILE *file;
     (void)access; (void)share; (void)security; (void)disposition; (void)flags; (void)templ;
+    if (!wcscmp(path,L"C:\\Sim\\data\\personal-dictionary.txt.tmp")) {
+        file=fopen(SIM_DICT ".tmp","wb");return file?(HANDLE)file:INVALID_HANDLE_VALUE;
+    }
     /* The personal dictionary: a real temporary file. */
     if (wcscmp(path, L"C:\\Sim\\data\\personal-dictionary.txt") == 0) {
         file = fopen(sim_dictionary_file, "a+b");
@@ -783,6 +826,16 @@ static void german_english(void) {
     expect(!pair_word_key(0x0D, (HKL)0x04070407u, (HKL)0x04090409u), "the dead accent key is not");
     /* "zeitung" meant for German, typed on the US layout: yeitung. */
     user_switch(0x04090409u);
+    {
+        wchar_t word[16]=L"yeitung";
+        KS_SLOT to=KS_SLOT_NONE;
+        expect(convert_text_layout(word,&to) && !wcscmp(word,L"zeitung") && to==KS_SLOT_A,
+               "shared script selects German using the word and active layout");
+        selection_direction=1;
+        expect(convert_text_layout(word,&to) && !wcscmp(word,L"yeitung") && to==KS_SLOT_B,
+               "manual shared-script direction");
+        selection_direction=0;
+    }
     us_keys("yeitung ");
     expect_screen(L"zeitung ", "German typed on the US layout");
     expect(sim_active == (HKL)0x04070407u, "the application was switched to German");
@@ -1323,6 +1376,11 @@ static void version_4_4(void) {
     user_switch(0x04090409u);
     us_keys("col ");
     expect_screen(L"col ", "a kept word is not converted again");
+    fail_save=1;
+    expect(!forget_kept_word(L"col") && ks_vocab_trusted(&g_personal_vocabulary,L"col"),
+           "failed atomic save retains word");
+    fail_save=0;
+    ks_ignore_list_add(&g_spelling_ignore,L"Col");
     expect(forget_kept_word(L"col"), "the word can be removed from the kept words");
     sim_fresh();
     sim_now += 60000;
@@ -1338,9 +1396,90 @@ static void version_4_4(void) {
            "a later release is recognised");
     expect(!version_newer(L"v4.4.0", L"4.4.0") && !version_newer(L"v4.3.9", L"4.4.0") &&
                !version_newer(L"", L"4.4.0") && !version_newer(L"latest", L"4.4.0") &&
-               !version_newer(L"v4.5.0-beta", L"4.4.0") && !version_newer(L"v999999.0.0", L"4.4.0"),
+               !version_newer(L"v6..1",L"5.0.0") && !version_newer(L"v6.0.0.1",L"5.0.0") &&
+    !version_newer(L"v4.5.0-beta", L"4.4.0") && !version_newer(L"v999999.0.0", L"4.4.0"),
            "the same, an older, a pre-release or a malformed tag is not offered");
 
+    expect(!ks_ignore_list_contains(&g_spelling_ignore,L"Col"),"removal clears spelling exception");
+    g_settings.personal_dictionary=0;
+    expect(keep_word_forever(L"col",KS_SLOT_A) && extra_word_known(NULL,KS_SLOT_A,L"col"),
+           "session-only keep protects layout");
+    clear_word_exceptions(L"col");
+    sim_fresh();
+    user_switch(0x04090409u);
+    {
+        wchar_t mixed[64]=L"سلام sghl API";
+        KS_SLOT target=KS_SLOT_NONE;
+        smart_selection=1;
+        expect(convert_text_layout(mixed,&target) && !wcscmp(mixed,L"سلام سلام API"),
+               "smart selection keeps correct and technical words");
+        smart_selection=0;
+        g_cleanup_step=0;
+        start_selection_cleanup(1);
+        expect(g_cleanup_step==1 && cleanup_target_unchanged(),"selection accepted");
+        mouse_hook_proc(0,WM_LBUTTONDOWN,0);
+        expect(!cleanup_target_unchanged(),"same-field click cancels");
+        finish_selection_cleanup();
+        DWORD seq=clip_version;
+        expect(clipboard_set_text(L"first",&seq),"initial simulated copy");
+        sim_bitmap=1;
+        clipboard_snapshot_take(&g_cleanup_saved_clipboard);
+        expect(g_cleanup_saved_clipboard.partial,"mixed bitmap and text refuses partial snapshot");
+        sim_bitmap=0;
+        clipboard_snapshot_take(&g_cleanup_saved_clipboard);
+        ++clip_version;
+        expect(!clipboard_set_text(L"stale",&seq) && !wcscmp(sim_clip,L"first"),
+               "clipboard write checks version under the lock");
+        seq=clip_version;
+        expect(clipboard_set_text(L"newer",&seq) &&
+               clipboard_snapshot_restore(&g_cleanup_saved_clipboard,seq-1) &&
+               !wcscmp(sim_clip,L"newer"),"restore preserves a newer copy");
+        start_selection_cleanup(1);
+        g_cleanup_step=7;preview_answer=1;preview_at=sim_now;
+        preview_text=malloc(32*sizeof(wchar_t));wcscpy(preview_text,L"سلام");
+        g_cleanup_convert_target=KS_SLOT_B;
+        g_cleanup_sequence=seq;
+        deny_input=1;
+        HKL prior_layout=sim_active;
+        continue_selection_cleanup();
+        expect(g_cleanup_step==4 && sim_active==prior_layout &&
+               wcsstr(g_last_activity,L"Paste shortcut failed"),"blocked paste keeps layout");
+        deny_input=0;
+        continue_selection_cleanup();
+        expect(sim_clip && !wcscmp(sim_clip,L"first"),"restore after blocked paste");
+        EmptyClipboard();
+        KS_DECISION d={0};
+        d.confidence=65;d.source_slot=KS_SLOT_A;d.target_slot=KS_SLOT_B;
+        wcscpy(d.original,L"sghl");wcscpy(d.replacement,L"سلام");
+        suggest_mode=1;
+        expect(!allow_decision(GetForegroundWindow(),&d,VK_SPACE,0,0) && offered.pending,
+               "uncertain correction waits for acceptance");
+        screen_reset();screen_put(L's');screen_put(L'g');screen_put(L'h');screen_put(L'l');screen_put(L' ');
+        expect(handle_offer(VK_TAB),"accept with Tab");
+        expect_screen(L"سلام ","accept replaces exactly one word");
+        expect(!allow_decision(GetForegroundWindow(),&d,VK_SPACE,0,0),"suggest again");
+        ++g_click_serial;
+        expect(!handle_offer(VK_TAB),"stale suggestion never consumes Tab");
+        expect(!allow_decision(GetForegroundWindow(),&d,VK_SPACE,0,0),"offer before timeout");
+        sim_now+=4100;
+        expect(!handle_offer(VK_TAB),"expired offer leaves Tab alone");
+        adaptive_mode=1;diagnostics_mode=1;
+        wcscpy(g_last_typed_process,L"demo.exe");
+        expect(!allow_decision(GetForegroundWindow(),&d,VK_SPACE,0,0) && handle_offer(27),
+               "explicit rejection dismisses offer");
+        expect(feedback(L"sghl",0)==-12 && wcsstr(why_last,L"65/100"),"feedback and explanation");
+        feedback(L"sghl",-12);
+        expect(!allow_decision(GetForegroundWindow(),&d,VK_SPACE,0,0) && !offered.pending,
+               "two rejections suppress later offer");
+        wcscpy(g_last_typed_process,L"other.exe");
+        expect(feedback(L"sghl",0)==0,"rejections scoped to application");
+        adaptive_mode=diagnostics_mode=suggest_mode=0;
+        profiles[0]=(PROFILE_RULE){L"demo.exe",1,1,2,1};profile_count=1;
+        select_profile(L"Demo.EXE");
+        expect(profile_spell()==0 && current_intent(GetForegroundWindow(),NULL)==KS_SLOT_B,
+               "case-insensitive profile selects language and spelling");
+        profile_count=0;select_profile(L"");
+    }
     /* Selection conversion: the same keys in the other layout. */
     {
         wchar_t text[64];
@@ -1517,7 +1656,7 @@ static void language_lists(void) {
 }
 
 int main(void) {
-    setlocale(LC_ALL, "C.UTF-8");
+    if (!setlocale(LC_ALL, "C.UTF-8")) setlocale(LC_ALL,".UTF8");
     build_layouts();
     sim_packs[0] = L"xx.kslang";      /* a copy of the Russian pack under another name */
     sim_packs[1] = L"ru.kslang";

@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     int i;
     int failed = 0;
     static KS_LANG_PACK pack;
-    if (!setlocale(LC_ALL, "C.UTF-8")) setlocale(LC_ALL, "");
+    if (!setlocale(LC_ALL, "C.UTF-8") && !setlocale(LC_ALL, ".UTF8")) return 2;
     for (i = 1; i < argc; ++i) {
         size_t size = 0;
         unsigned char *data = load(argv[i], &size);

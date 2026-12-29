@@ -13,6 +13,7 @@
 
 #include "core.h"
 #include "spell.h"
+#include "policy.h"
 #include "typing.h"
 #include "domain.h"
 #include "memory.h"
@@ -25,7 +26,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"4.4.0"
+#define APP_VERSION L"5.0.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -241,7 +242,16 @@ static int g_toggle_hotkey_registered;
 static int g_cleanup_hotkey_registered;
 /* The newer version the opt-in update check found, or empty. */
 static wchar_t g_update_version[24];
+#ifndef KS_WIN32SIM
+static CRITICAL_SECTION engine_lock;
+static volatile LONG missed_input;
+#define INPUT_STALE() (InterlockedCompareExchange(&missed_input,0,0)!=0)
+#else
+#define INPUT_STALE() 0
+#endif
 static int g_convert_hotkey_registered;
+static int convert_choice;
+static UINT convert_key(void) { return (UINT)L"ZYJU"[convert_choice]; }
 /* Snippets: the table, its file, and the file time it was loaded from. */
 static KS_SNIPPET_TABLE g_snippets;
 static wchar_t g_snippets_path[MAX_PATH];
@@ -383,6 +393,8 @@ static int g_word_line_first;
 static int g_word_auto_capitalized;
 /* Ctrl+Win+X clean-up of the selection: a small state machine driven by
    ID_TIMER_CLEANUP so no modifier is still held when Ctrl+C is injected. */
+static int preview_is_current(void);
+static unsigned long g_click_serial, g_cleanup_click;
 static int g_cleanup_step;
 static DWORD g_cleanup_sequence;
 static DWORD g_cleanup_started_at;
@@ -395,6 +407,7 @@ typedef struct CLIPBOARD_SNAPSHOT {
     SIZE_T size[CLIPBOARD_SNAPSHOT_MAX];
     int count;
     int valid;
+    DWORD sequence;
     int partial;   /* something could not be copied: never restore half of it */
 } CLIPBOARD_SNAPSHOT;
 static CLIPBOARD_SNAPSHOT g_cleanup_saved_clipboard;
@@ -516,6 +529,31 @@ static KS_SPELL_LEXICON g_english_spelling;
 static KS_SPELL_LEXICON g_persian_spelling;
 static KS_IGNORE_LIST g_spelling_ignore;
 static KS_VOCAB g_session_vocabulary;
+static KS_VOCAB g_pinned_session;
+static int dictionary_overflow;
+static KS_ADAPT adaptive;
+static int feedback_dirty;
+static int suggest_mode, adaptive_mode, diagnostics_mode, smart_selection, persian_edit, mixed_guard;
+static int selection_direction, preview_selection;
+static wchar_t why_last[240];
+#define IDM_STUDIO 580
+#define WM_SUGGEST (WM_APP + 45)
+typedef struct {
+    wchar_t app[128];
+    int layout, spelling, language, learning;
+} PROFILE_RULE;
+static PROFILE_RULE profiles[64];
+static int profile_count;
+static PROFILE_RULE active_profile;
+static int profile_spell(void) {
+    return active_profile.spelling ? active_profile.spelling-1 : g_settings.spelling;
+}
+static void select_profile(const wchar_t *app) {
+    int i;
+    memset(&active_profile,0,sizeof(active_profile));
+    for (i=0;i<profile_count;++i)
+        if (!_wcsicmp(profiles[i].app,app)) {active_profile=profiles[i];break;}
+}
 static KS_VOCAB g_personal_vocabulary;
 static wchar_t g_personal_dictionary_path[MAX_PATH];
 static int g_spelling_available;
@@ -805,54 +843,7 @@ static int g_startup_registry_failed;   /* the last save could not set the Run e
 /* Writes every setting; returns 0 when any of them could not be written
    (no data folder, read-only file, full disk). The Run entry is reported
    separately (g_startup_registry_failed). */
-static int save_settings(void) {
-    int ok = 1;
-    wchar_t number[16];
-    ++g_settings_generation;   /* cached per-focus facts depend on settings */
-    if (!g_settings_path[0]) {   /* no usable data folder: never write elsewhere */
-        g_startup_registry_failed = !update_startup_registry();
-        return 0;
-    }
-    /* Names in the excluded-apps list may use any alphabet (4.4). */
-    ks_ensure_unicode_ini(g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.enabled);
-    ok &= WritePrivateProfileStringW(L"General", L"Enabled", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.sensitivity);
-    ok &= WritePrivateProfileStringW(L"General", L"Sensitivity", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.language_mode);
-    ok &= WritePrivateProfileStringW(L"General", L"LanguageMode", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.start_with_windows);
-    ok &= WritePrivateProfileStringW(L"General", L"StartWithWindows", number, g_settings_path);
-    ok &= WritePrivateProfileStringW(L"General", L"ExcludedProcesses", g_settings.excluded, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.spelling);
-    ok &= WritePrivateProfileStringW(L"Spelling", L"Level", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.spelling_last_level);
-    ok &= WritePrivateProfileStringW(L"Spelling", L"LastLevel", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.personal_dictionary);
-    ok &= WritePrivateProfileStringW(L"Spelling", L"PersonalDictionary", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.digits);
-    ok &= WritePrivateProfileStringW(L"Typing", L"Digits", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.punctuation);
-    ok &= WritePrivateProfileStringW(L"Typing", L"Punctuation", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.persian_letters);
-    ok &= WritePrivateProfileStringW(L"Typing", L"PersianLetters", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.auto_capitalize);
-    ok &= WritePrivateProfileStringW(L"Typing", L"Capitalize", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.snippets);
-    ok &= WritePrivateProfileStringW(L"Typing", L"Snippets", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.learn_writing);
-    ok &= WritePrivateProfileStringW(L"Memory", L"LearnWriting", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.vocab_it);
-    ok &= WritePrivateProfileStringW(L"Vocabulary", L"IT", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.boundary_only);
-    ok &= WritePrivateProfileStringW(L"General", L"EndOfWordOnly", number, g_settings_path);
-    swprintf(number, 16, L"%d", g_settings.check_updates);
-    ok &= WritePrivateProfileStringW(L"General", L"CheckUpdates", number, g_settings_path);
-    ok &= WritePrivateProfileStringW(L"Languages", L"First", g_settings.language_first, g_settings_path);
-    ok &= WritePrivateProfileStringW(L"Languages", L"Second", g_settings.language_second, g_settings_path);
-    g_startup_registry_failed = !update_startup_registry();
-    return ok;
-}
+#include "settings_writer.inc"
 
 /* ---- Statistics persistence ---------------------------------------------- */
 
@@ -1287,6 +1278,8 @@ static int extra_word_known(const void *context, KS_SLOT slot, const wchar_t *wo
     if (g_settings.vocab_it && ks_domain_contains(KS_DOMAIN_IT, slot_model(slot), word)) return 1;
     /* A word the user kept (Backspace after a change, "Never change", My
        words) is theirs for the layout decision as well (4.4). */
+    if ((slot == KS_SLOT_A || slot == KS_SLOT_B) && script_of(word[0]) == g_slots[slot].script &&
+        ks_vocab_trusted(&g_pinned_session, word)) return 1;
     if (g_settings.personal_dictionary && (slot == KS_SLOT_A || slot == KS_SLOT_B) &&
         script_of(word[0]) == g_slots[slot].script && ks_vocab_trusted(&g_personal_vocabulary, word))
         return 1;
@@ -1400,7 +1393,13 @@ static void suppress_key_up(DWORD virtual_key) {
 }
 
 static void cancel_smart_correction(void) {
-    if (g_window) KillTimer(g_window, ID_TIMER_SMART_CORRECTION);
+    if (g_window) {
+#ifndef KS_WIN32SIM
+        PostMessageW(g_window,WM_APP+47,0,0);
+#else
+        KillTimer(g_window,ID_TIMER_SMART_CORRECTION);
+#endif
+    }
 }
 
 static void clear_word(void) {
@@ -1591,11 +1590,12 @@ static void remember_intent(HWND window, KS_SLOT language, int strength) {
 
 static KS_SLOT current_intent(HWND window, int *strength) {
     if (strength) *strength = 0;
-    if (g_settings.language_mode == 1) {
+    int mode = active_profile.language ? active_profile.language-1 : g_settings.language_mode;
+    if (mode == 1) {
         if (strength) *strength = 5;
         return KS_SLOT_B;
     }
-    if (g_settings.language_mode == 2) {
+    if (mode == 2) {
         if (strength) *strength = 5;
         return KS_SLOT_A;
     }
@@ -1659,7 +1659,13 @@ static void observe_typing_interval(void) {
 
 static void schedule_smart_correction(void) {
     UINT delay = (UINT)ks_idle_delay_ms(g_settings.sensitivity, g_average_key_interval);
-    if (g_window) SetTimer(g_window, ID_TIMER_SMART_CORRECTION, delay, NULL);
+    if (g_window) {
+#ifndef KS_WIN32SIM
+        PostMessageW(g_window,WM_APP+47,delay,0);
+#else
+        SetTimer(g_window,ID_TIMER_SMART_CORRECTION,delay,NULL);
+#endif
+    }
 }
 
 static int key_down(int virtual_key) {
@@ -2413,6 +2419,7 @@ static int compute_process_excluded(HWND foreground) {
         query_process_basename(focus, focus_name, MAX_PATH);
     safe_copy(g_last_typed_process, MAX_PATH,
               focus_name[0] && _wcsicmp(name, L"ApplicationFrameHost.exe") == 0 ? focus_name : name);
+    select_profile(g_last_typed_process);
     return excluded_list_rules(name) | (focus_name[0] ? excluded_list_rules(focus_name) : 0);
 }
 
@@ -2490,7 +2497,7 @@ static KS_SLOT missing_layout(void) {
     return KS_SLOT_NONE;
 }
 
-static int translated_layout_character(HKL layout, DWORD scan_code,
+static int translate_uncached(HKL layout, DWORD scan_code,
                                        int shift, int caps,
                                        wchar_t *character) {
     BYTE keyboard_state[256];
@@ -2514,6 +2521,21 @@ static int translated_layout_character(HKL layout, DWORD scan_code,
     if (count != 1 || output[0] < 0x20) return 0;
     *character = output[0];
     return 1;
+}
+
+/* The input state in translate_uncached is synthetic. Cache successful
+   single characters only, keyed by HKL, modifiers and language generation. */
+static int translated_layout_character(HKL layout,DWORD scan_code,int shift,int caps,wchar_t *out) {
+    typedef struct { HKL layout; unsigned long generation; wchar_t value; } MAPPING;
+    static MAPPING cache[8][128][4];
+    if (!layout || !out || scan_code>=128) return translate_uncached(layout,scan_code,shift,caps,out);
+    uintptr_t hash=(uintptr_t)layout;
+    MAPPING *entry=&cache[(hash+(hash>>4)+(hash>>8))&7][scan_code][!!shift+2*!!caps];
+    if (entry->layout==layout && entry->generation==g_pair_generation) {
+        *out=entry->value;return 1;
+    }
+    if (!translate_uncached(layout,scan_code,shift,caps,out)) return 0;
+    entry->layout=layout;entry->generation=g_pair_generation;entry->value=*out;return 1;
 }
 
 /* 2 when the layout types this key as exactly two printable characters
@@ -2830,7 +2852,7 @@ static int send_replacement(HWND foreground, int delete_count, const wchar_t *re
     int i;
     const wchar_t *cursor;
     size_t replacement_length;
-    if (!replacement || delete_count < 0 ||
+    if (INPUT_STALE() || !replacement || delete_count < 0 ||
         delete_count > KS_MAX_PHRASE_CHARS) return 0;
     replacement_length = wcslen(replacement);
     if (replacement_length > KS_MAX_PHRASE_CHARS) return 0;
@@ -2851,7 +2873,7 @@ static int send_replacement(HWND foreground, int delete_count, const wchar_t *re
     }
     /* A key arrived while this operation waited on another thread: the text
        on screen is no longer what the delete count assumes. */
-    if (g_engine_interrupted) return 0;
+    if (g_engine_interrupted || INPUT_STALE()) return 0;
     /* Windows passes a key on by itself when the hook takes too long; if it
        did, the key is already in the application and the count is off. */
     if (g_hook_entered_at && GetTickCount() - g_hook_entered_at > g_hook_budget_ms) {
@@ -2934,15 +2956,19 @@ static void store_undo(HWND foreground, const KS_DECISION *decision,
 
 static void remember_corrected_word(HWND foreground, KS_SLOT language);
 
+#include "decisions.inc"
+
 static int apply_decision(HWND foreground, const KS_DECISION *decision,
                           int delete_count, UINT delimiter, int delimiter_zwnj) {
     if (is_protected_field(foreground)) {
         set_activity(L"Correction skipped in a protected password field.");
         return 0;
     }
+    if (!allow_decision(foreground,decision,delimiter,delimiter_zwnj,0)) return 0;
     if (!send_replacement(foreground, delete_count, decision->replacement,
                           delimiter, delimiter_zwnj,
                           decision->target_slot)) return 0;
+    explain(decision,0,L"Applied");
     store_undo(foreground, decision, delimiter, delimiter_zwnj);
     mark_sentence_word(foreground);
     remember_intent(foreground, decision->target_slot, 3);
@@ -3049,7 +3075,7 @@ static int try_sequence_correction(HWND foreground,
                                     word_text, separator))
                 return 0;
         }
-        if (!needs_change) return 0;
+        if (!needs_change || (suggest_mode && result.confidence<90)) return 0;
         if (wcslen(original) > 64) continue;
         if (is_protected_field(foreground)) {
             set_activity(L"Correction skipped in a protected password field.");
@@ -3117,6 +3143,7 @@ static void keep_word_soon(void) {
 
 /* 1 when the file now holds the in-memory dictionary. */
 static int save_personal_dictionary(void) {
+    if (dictionary_overflow) return 0;
     /* Written whole and swapped in (write_text_file), so a failed write
        never destroys the existing dictionary. */
     size_t capacity = 1;
@@ -3157,35 +3184,43 @@ static void load_personal_dictionary(void) {
     int lines = 0;
     int utf16 = 0;
 
+    dictionary_overflow = 0;
     ks_vocab_reset(&g_personal_vocabulary);
     personal_dictionary_lines = 0;
     if (!g_settings.personal_dictionary) return;
     file = CreateFileW(g_personal_dictionary_path, GENERIC_READ, FILE_SHARE_READ, NULL,
                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return;      /* no dictionary yet */
+    if (file == INVALID_HANDLE_VALUE) {
+        dictionary_overflow=GetLastError()!=ERROR_FILE_NOT_FOUND;return;
+    }
     size = GetFileSize(file, NULL);
     if (size == INVALID_FILE_SIZE || size == 0) {
+        dictionary_overflow=size==INVALID_FILE_SIZE;
         CloseHandle(file);
         return;
     }
     if (size > 4u * 1024u * 1024u) {
         CloseHandle(file);
+        dictionary_overflow=1;
         set_activity(L"personal-dictionary.txt is larger than 4 MB and was not loaded.");
         return;
     }
     bytes = (char *)HeapAlloc(GetProcessHeap(), 0, size + 2);
     if (!bytes) {
+        dictionary_overflow=1;
         CloseHandle(file);
         return;
     }
     if (!ReadFile(file, bytes, size, &read, NULL)) read = 0;
     CloseHandle(file);
+    if (read!=size) {HeapFree(GetProcessHeap(),0,bytes);dictionary_overflow=1;return;}
     bytes[read] = 0;
     bytes[read + 1] = 0;
 
     /* Notepad may have saved the file as UTF-16 LE; honour its BOM. */
     utf16 = read >= 2 && (unsigned char)bytes[0] == 0xFF && (unsigned char)bytes[1] == 0xFE;
     if (utf16) {
+        if (read%2) dictionary_overflow=1;
         characters = (int)((read - 2) / sizeof(wchar_t));
         text = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, ((size_t)characters + 1) * sizeof(wchar_t));
         if (text) {
@@ -3193,15 +3228,17 @@ static void load_personal_dictionary(void) {
             text[characters] = 0;
         }
     } else {
-        characters = MultiByteToWideChar(CP_UTF8, 0, bytes, (int)read, NULL, 0);
+        characters = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes, (int)read, NULL, 0);
         if (characters > 0)
             text = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, ((size_t)characters + 1) * sizeof(wchar_t));
         if (text) {
-            MultiByteToWideChar(CP_UTF8, 0, bytes, (int)read, text, characters);
+            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes, (int)read, text, characters);
             text[characters] = 0;
         }
     }
+    if (!text && read) {HeapFree(GetProcessHeap(),0,bytes);dictionary_overflow=1;return;}
     if (text) {
+        if (wcslen(text)!=(size_t)characters) dictionary_overflow=1;
         cursor = text;
         if (*cursor == 0xFEFF) ++cursor;
         while (*cursor) {
@@ -3212,11 +3249,14 @@ static void load_personal_dictionary(void) {
             start = cursor;
             while (start < end && (*start == L' ' || *start == L'\t')) ++start;
             while (end > start && (end[-1] == L' ' || end[-1] == L'\t')) --end;
+            if ((size_t)(end-start)>KS_MAX_WORD || *start==0xFFFD) dictionary_overflow=1;
             if (end > start && (size_t)(end - start) <= KS_MAX_WORD && *start != 0xFFFD) {
                 wchar_t word[KS_MAX_WORD + 1];
                 memcpy(word, start, (size_t)(end - start) * sizeof(wchar_t));
                 word[end - start] = 0;
-                ks_vocab_trust(&g_personal_vocabulary, word);   /* deduplicates */
+                if (g_personal_vocabulary.count == KS_VOCAB_CAPACITY &&
+                    !ks_vocab_trusted(&g_personal_vocabulary,word)) dictionary_overflow=1;
+                else ks_vocab_trust(&g_personal_vocabulary, word);
                 ++lines;
             }
             while (*end == L'\n' || *end == L'\r') ++end;
@@ -3226,10 +3266,9 @@ static void load_personal_dictionary(void) {
     }
     HeapFree(GetProcessHeap(), 0, bytes);
     personal_dictionary_lines = lines;
-    /* Rewrite a file that has duplicates, whitespace, UTF-16, or more lines
-       than the ring keeps, so it never grows without bound. */
-    if (utf16 || lines != g_personal_vocabulary.count || lines > KS_VOCAB_CAPACITY)
-        save_personal_dictionary();
+    if (dictionary_overflow)
+        set_activity(L"Check dictionary encoding and limits. File left unchanged.");
+    else if (utf16 && !save_personal_dictionary()) dictionary_overflow=1;
 }
 
 /* 1 when the word is in the dictionary afterwards (also: it already was). */
@@ -3243,10 +3282,9 @@ static int append_personal_dictionary(const wchar_t *word) {
 
     if (!g_settings.personal_dictionary || !word || !*word) return 0;
     if (ks_vocab_trusted(&g_personal_vocabulary, word)) return 1;
-    if (personal_dictionary_lines >= KS_VOCAB_CAPACITY) {
-        /* The ring recycles its oldest entry; compact the file to match. */
-        ks_vocab_trust(&g_personal_vocabulary, word);
-        return save_personal_dictionary();
+    if (dictionary_overflow || g_personal_vocabulary.count >= KS_VOCAB_CAPACITY) {
+        set_activity(L"Dictionary full. Remove a word first. Existing words have been kept.");
+        return 0;
     }
     /* utf8[0..1] are reserved for a line break before the word. */
     length = WideCharToMultiByte(CP_UTF8, 0, word, -1, utf8 + 2, (int)sizeof(utf8) - 5, NULL, NULL);
@@ -3319,7 +3357,9 @@ static void save_kept_word(void) {
 
 /* A hand edit of personal-dictionary.txt (Open my words…) applies within
    two seconds: a word deleted there is corrected again. */
+static void clear_word_exceptions(const wchar_t *word);
 static void personal_dictionary_poll(void) {
+    static KS_VOCAB previous;
     FILETIME now;
     if (!g_settings.personal_dictionary || !personal_dictionary_file_time(&now)) return;
     if (CompareFileTime(&now, &g_personal_dictionary_time) == 0) return;
@@ -3333,7 +3373,12 @@ static void personal_dictionary_poll(void) {
         CloseHandle(probe);
     }
     g_personal_dictionary_time = now;
+    previous=g_personal_vocabulary;
     load_personal_dictionary();
+    if (dictionary_overflow) { g_personal_vocabulary=previous;return; }
+    for (int i=0;i<previous.count;++i)
+        if (!ks_vocab_trusted(&g_personal_vocabulary,previous.entries[i].text))
+            clear_word_exceptions(previous.entries[i].text);
     personal_dictionary_file_time(&g_personal_dictionary_time);
 }
 
@@ -3350,30 +3395,52 @@ static int keep_word_forever(const wchar_t *typed, KS_SLOT slot) {
     for (cursor = typed; *cursor; ++cursor)
         if (*cursor == L' ' || *cursor == L'\t' || *cursor == L'\r' || *cursor == L'\n') return 0;
     safe_copy(word, KS_MAX_WORD + 1, typed);
-    ks_ignore_list_add(&g_spelling_ignore, word);
-    if (slot == KS_SLOT_A || slot == KS_SLOT_B) lower_for_slot(word, slot);
-    else lower_first(word);
-    ks_ignore_list_add(&g_spelling_ignore, word);
-    ks_vocab_trust(&g_session_vocabulary, word);
-    if (!g_settings.personal_dictionary) return 1;
-    if (ks_vocab_trusted(&g_personal_vocabulary, word)) return 1;
-    if (!append_personal_dictionary(word)) return 0;
-    ks_vocab_trust(&g_personal_vocabulary, word);
+    (void)slot;
+    for (wchar_t *c=word;*c;++c) *c=ks_to_lower(*c);
+    if (g_settings.personal_dictionary) return append_personal_dictionary(word);
+    if (!ks_vocab_trusted(&g_pinned_session,word) && g_pinned_session.count>=KS_VOCAB_CAPACITY) return 0;
+    ks_vocab_trust(&g_pinned_session, word);
+    ks_vocab_trust(&g_session_vocabulary,word);
+    ks_ignore_list_add(&g_spelling_ignore, typed);
     return 1;
 }
 
-/* Takes a word out of the kept words; returns 1 when it was there. */
+static int same_word(const wchar_t *a,const wchar_t *b) {
+    while (*a && *b && ks_to_lower(*a)==ks_to_lower(*b)) {++a;++b;}
+    return !*a && !*b;
+}
+
+static void clear_word_exceptions(const wchar_t *word) {
+    KS_IGNORE_LIST keep;
+    int i;
+    ks_ignore_list_reset(&keep);
+    for (i=0;i<g_spelling_ignore.count;++i) {
+        int j=(g_spelling_ignore.next+KS_IGNORE_LIST_CAPACITY-g_spelling_ignore.count+i)%KS_IGNORE_LIST_CAPACITY;
+        if (!same_word(g_spelling_ignore.words[j],word))
+            ks_ignore_list_add(&keep,g_spelling_ignore.words[j]);
+        else ks_vocab_forget(&g_session_vocabulary,g_spelling_ignore.words[j]);
+    }
+    g_spelling_ignore=keep;
+    ks_vocab_forget(&g_session_vocabulary,word);
+    ks_vocab_forget(&g_pinned_session,word);
+    if (same_word(g_pending_keep,word)) {g_pending_keep[0]=0;g_pending_keep_ready=0;}
+    for (i=0;i<128;++i) if (same_word(adaptive.entries[i].word,word))
+        { memset(&adaptive.entries[i],0,sizeof(adaptive.entries[i]));feedback_dirty=1; }
+}
+
 static int forget_kept_word(const wchar_t *typed) {
-    wchar_t word[KS_MAX_WORD + 1];
-    int found;
-    if (!typed || !*typed || wcslen(typed) > KS_MAX_WORD) return 0;
-    safe_copy(word, KS_MAX_WORD + 1, typed);
-    found = ks_vocab_forget(&g_personal_vocabulary, word);
-    lower_first(word);
-    found |= ks_vocab_forget(&g_personal_vocabulary, word);
-    ks_vocab_forget(&g_session_vocabulary, word);
-    if (found && g_settings.personal_dictionary) save_personal_dictionary();
-    return found;
+    static KS_VOCAB backup;
+    int i;
+    if (!typed || !*typed || wcslen(typed)>KS_MAX_WORD || dictionary_overflow) return 0;
+    backup=g_personal_vocabulary;
+    for (i=0;i<backup.count;++i)
+        if (same_word(typed,backup.entries[i].text))
+            ks_vocab_forget(&g_personal_vocabulary,backup.entries[i].text);
+    if (backup.count==g_personal_vocabulary.count) return 0;
+    if (!save_personal_dictionary()) {g_personal_vocabulary=backup;return 0;}
+    for (i=0;i<backup.count;++i)
+        if (same_word(typed,backup.entries[i].text)) clear_word_exceptions(backup.entries[i].text);
+    return 1;
 }
 
 static void open_my_words(void) {
@@ -3488,7 +3555,12 @@ static const FOCUS_FACTS *focus_facts(HWND foreground) {
     g_facts.settings_generation = g_settings_generation;
     g_facts.computed_at = now ? now : 1;
     {
-        int rules = compute_process_excluded(foreground);
+        int rules;
+        select_profile(L"");
+        rules = compute_process_excluded(foreground);
+        if (active_profile.layout == 2) rules |= APP_RULE_EXCLUDED;
+        if (active_profile.layout == 1) rules |= APP_RULE_BOUNDARY_ONLY;
+        if (active_profile.spelling == 1) rules |= APP_RULE_NO_SPELLING;
         int tool = developer_tool_process(foreground);
         g_facts.excluded = (rules & APP_RULE_EXCLUDED) != 0;
         g_facts.no_spelling = (rules & APP_RULE_NO_SPELLING) != 0;
@@ -3598,7 +3670,7 @@ static void read_hook_budget(void) {
     RegCloseKey(key);
 }
 
-static void CALLBACK focus_event_proc(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object_id,
+static void CALLBACK process_focus_event(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object_id,
                                       LONG child_id, DWORD thread_id, DWORD event_time) {
     int busy = g_focus_query_running;
     (void)hook;
@@ -3746,7 +3818,7 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
     KS_DECISION decision;
     const KS_SPELL_LEXICON *lexicon;
 
-    if (!g_spelling_available || g_settings.spelling == KS_SPELL_OFF) return SPELL_NOT_CONSULTED;
+    if (!g_spelling_available || profile_spell() == KS_SPELL_OFF) return SPELL_NOT_CONSULTED;
     if (!foreground || g_word_count < 3 || g_word_count > KS_MAX_WORD) return SPELL_NOT_CONSULTED;
     /* Spelling models exist for English and Persian only. */
     if (!slot_is(g_word_language, KS_LANG_ENGLISH) && !slot_is(g_word_language, KS_LANG_PERSIAN))
@@ -3768,7 +3840,7 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
         g_spell_fix_before[0] = 0;
     else
         safe_copy(g_spell_fix_before, KS_MAX_WORD + 1, before);
-    if (!ks_spell_correct_in_context(typed, before, NULL, g_settings.spelling, lexicon,
+    if (!ks_spell_correct_in_context(typed, before, NULL, profile_spell(), lexicon,
                                      &g_spelling_ignore, &result) ||
         !result.should_correct)
         return SPELL_DECLINED;
@@ -3780,7 +3852,7 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
     }
     /* The process and password-field queries cost system calls; they run
        only once a correction is actually about to be applied. */
-    if (g_settings.spelling < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground))
+    if (profile_spell() < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground))
         return SPELL_SUPPRESSED;
     /* "name.exe:spelling" in the excluded-apps list. */
     if (focus_facts(foreground)->no_spelling) return SPELL_SUPPRESSED;
@@ -3799,9 +3871,11 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
     decision.target_slot = g_word_language;
     safe_copy(decision.original, KS_MAX_WORD + 1, result.original);
     safe_copy(decision.replacement, KS_MAX_WORD + 1, result.replacement);
+    if (!allow_decision(foreground,&decision,delimiter,delimiter_zwnj,1)) return SPELL_SUPPRESSED;
     if (!send_replacement(foreground, g_word_count, decision.replacement,
                           delimiter, delimiter_zwnj, g_word_language))
         return SPELL_SUPPRESSED;
+    explain(&decision,1,L"Applied");
     store_undo(foreground, &decision, delimiter, delimiter_zwnj);
     g_undo.spelling = 1;
     mark_sentence_word(foreground);
@@ -3841,7 +3915,7 @@ static int try_respell_previous(HWND foreground, UINT delimiter, int delimiter_z
     wchar_t replacement[KS_MAX_PHRASE_CHARS + 1];
     KS_SPELL_RESULT result;
 
-    if (!g_spelling_available || g_settings.spelling < KS_SPELL_BALANCED) return 0;
+    if (!g_spelling_available || profile_spell() < KS_SPELL_BALANCED) return 0;
     if (delimiter != VK_SPACE || delimiter_zwnj || g_word_mixed || g_word_count < 1) return 0;
     if (g_history_window != foreground || g_history_count < 1) return 0;
     last = &g_history[g_history_count - 1];
@@ -3855,8 +3929,8 @@ static int try_respell_previous(HWND foreground, UINT delimiter, int delimiter_z
        phrases (writing memory, both languages). */
     if (!lexicon->pairs && !g_memory_active) return 0;
     /* Word and Outlook rewrite text behind the caret themselves. */
-    if (focus_facts(foreground)->autocorrect_app || focus_facts(foreground)->no_spelling) return 0;
-    if (g_settings.spelling < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground)) return 0;
+    if (suggest_mode || focus_facts(foreground)->autocorrect_app || focus_facts(foreground)->no_spelling) return 0;
+    if (profile_spell() < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground)) return 0;
     tokens_to_language(last->tokens, last->count, last->visible_language, previous);
     tokens_to_language(g_word, g_word_count, g_word_language, current);
     earlier[0] = 0;
@@ -3864,7 +3938,7 @@ static int try_respell_previous(HWND foreground, UINT delimiter, int delimiter_z
         g_history[g_history_count - 2].visible_language == g_word_language)
         tokens_to_language(g_history[g_history_count - 2].tokens, g_history[g_history_count - 2].count,
                            g_word_language, earlier);
-    if (!ks_spell_correct_in_context(previous, earlier, current, g_settings.spelling, lexicon,
+    if (!ks_spell_correct_in_context(previous, earlier, current, profile_spell(), lexicon,
                                      &g_spelling_ignore, &result) ||
         !result.should_correct || result.kind != KS_SPELL_KIND_EDIT)
         return 0;
@@ -3926,7 +4000,7 @@ static int try_respell_previous(HWND foreground, UINT delimiter, int delimiter_z
 static void observe_vocabulary(HWND foreground) {
     wchar_t typed[KS_MAX_WORD + 1];
     if (g_word_count < 3 || g_word_count > KS_MAX_WORD) return;
-    if (g_settings.spelling < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground)) return;
+    if (profile_spell() < KS_SPELL_AGGRESSIVE && spelling_skipped_process(foreground)) return;
     if (is_protected_field(foreground)) return;
     tokens_to_language(g_word, g_word_count, g_word_language, typed);
     ks_vocab_observe(&g_session_vocabulary, typed);
@@ -4131,6 +4205,7 @@ static int try_undo(int consume_delimiter) {
     if (send_replacement(foreground, delete_count, g_undo.original,
                          restored_delimiter, g_undo.delimiter_zwnj,
                          g_undo.source_language)) {
+        feedback(g_undo.original,-18);
         set_activity_pair(L"Restored", g_undo.replacement, g_undo.original);
         /* The user rejected a spelling fix: that spelling is now theirs.
            It is written to disk only when the personal dictionary is on. */
@@ -4230,7 +4305,7 @@ static int try_undo(int consume_delimiter) {
  */
 static int live_correction_allowed(HWND foreground) {
     const FOCUS_FACTS *facts = focus_facts(foreground);
-    if (g_settings.boundary_only || facts->boundary_only) return 0;
+    if (suggest_mode || mixed_guard || g_settings.boundary_only || facts->boundary_only) return 0;
     if (facts->terminal && g_word_line_first) return 0;
     return 1;
 }
@@ -4492,6 +4567,15 @@ static int translation_target_protected(HWND foreground) {
  * produce the same character in both layouts, control keys, and password
  * fields are left alone: nothing may be rewritten there.
  */
+/* The native outer callback forwards a zero result after unlocking. */
+#ifdef KS_WIN32SIM
+#define pass_hook_event CallNextHookEx
+#else
+static LRESULT pass_hook_event(HHOOK hook,int code,WPARAM wp,LPARAM lp) {
+    (void)hook; (void)code; (void)wp; (void)lp;
+    return 0;
+}
+#endif
 static LRESULT deliver_key(int code, WPARAM wparam, LPARAM lparam,
                            const KBDLLHOOKSTRUCT *data, int translate,
                            int shift, int caps, HWND foreground,
@@ -4505,14 +4589,14 @@ static LRESULT deliver_key(int code, WPARAM wparam, LPARAM lparam,
     HKL current_layout;
     int helpers = (g_settings.persian_letters || g_settings.digits != KS_DIGITS_OFF ||
                    g_settings.punctuation || capitalize) && !helpers_suppressed(foreground);
-    if (!translate && !helpers) return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+    if (!translate && !helpers) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     /* Windows already passed the key on (the hook took too long), or keys
        slipped past meanwhile: injecting now would type it twice. */
     if (g_engine_interrupted || (g_hook_entered_at && GetTickCount() - g_hook_entered_at > g_hook_budget_ms))
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     /* Numeric keypad keys depend on Num Lock, not on the layout. */
     if ((data->vkCode >= VK_NUMPAD0 && data->vkCode <= VK_DIVIDE) || (data->flags & LLKHF_EXTENDED))
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     current_layout = g_target.thread ? GetKeyboardLayout(g_target.thread) : NULL;
     if (!current_layout) current_layout = find_layout(g_layout_request_from);
     if (!translated_layout_character(current_layout, data->scanCode, shift, caps, &current))
@@ -4523,22 +4607,22 @@ static LRESULT deliver_key(int code, WPARAM wparam, LPARAM lparam,
             /* The Arabic lam-alef: one key, two characters. */
             wchar_t pair[2];
             if (translated_layout_pair(requested, data->scanCode, shift, caps, pair) != 2)
-                return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+                return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
             wanted = pair[0];
             second = pair[1];
         }
     } else {
         wanted = current;
     }
-    if (!wanted) return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+    if (!wanted) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     shaped = helpers ? shape_character(wanted, language, foreground, capitalize) : wanted;
-    if (shaped == current && !second) return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+    if (shaped == current && !second) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     if (translate && translation_target_protected(foreground))
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     add_unicode_input(inputs, &count, shaped);
     if (second) add_unicode_input(inputs, &count, second);
     if (SendInput(count, inputs, sizeof(INPUT)) != count)
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     suppress_key_up(data->vkCode);
     if (translate && wanted != current) {
         ++g_layout_request_translated;
@@ -4571,7 +4655,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam);
 /* The X of Ctrl+Win+X still held (and auto-repeating) while the clean-up
    it started runs: not a key the user typed into the field. */
 static int cleanup_hotkey_held(DWORD key) {
-    return g_cleanup_step != 0 && (key == 'X' || key == 'Z') && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
+    return g_cleanup_step != 0 && (key == 'X' || key == convert_key()) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
            ((GetAsyncKeyState(VK_LWIN) & 0x8000) || (GetAsyncKeyState(VK_RWIN) & 0x8000));
 }
 
@@ -4600,7 +4684,7 @@ static LRESULT CALLBACK keyboard_hook_proc(int code, WPARAM wparam, LPARAM lpara
     int key_down_event;
     int foreign_key_down;
     LRESULT result;
-    if (code < 0) return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+    if (code < 0) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     key_down_event = (wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN) &&
                      !(data->flags & LLKHF_INJECTED);
     /* Keys typed by another program (auto-type, macro tools) change the
@@ -4621,7 +4705,7 @@ static LRESULT CALLBACK keyboard_hook_proc(int code, WPARAM wparam, LPARAM lpara
             if (key_down_event) track_cell_state(data->vkCode);
         }
         if (key_down_event && data->vkCode < 256) g_suppressed_at[data->vkCode] = 0;
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     engine_enter();
     g_key_swallowed = 0;
@@ -4662,7 +4746,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     int typing_helpers;
     int pronoun_context = 0;
 
-    if (code < 0) return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+    if (code < 0) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     g_last_hook_tick = g_last_keyboard_tick = GetTickCount();
     data = (KBDLLHOOKSTRUCT *)lparam;
     if (data->flags & LLKHF_INJECTED) {
@@ -4675,7 +4759,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             g_orphan_peak[0] = 0;
             g_undo.valid = 0;
         }
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
 
     key_up = (wparam == WM_KEYUP || wparam == WM_SYSKEYUP);
@@ -4690,7 +4774,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             forget_layout_request();
             g_manual_switch = 1;
         }
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     if (key_up) {
         if (data->vkCode < 256 && g_suppressed_at[data->vkCode]) {
@@ -4698,16 +4782,27 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             g_suppressed_at[data->vkCode] = 0;
             if (elapsed < 5000u) return 1;
         }
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     if (wparam != WM_KEYDOWN && wparam != WM_SYSKEYDOWN)
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
+    if (g_cleanup_step==7 && preview_is_current() && (data->vkCode==0x77 || data->vkCode==27) &&
+        !shortcut_modifier_down() && !g_shift_down) {
+        preview_answer=data->vkCode==0x77?1:-1;
+        suppress_key_up(data->vkCode);
+        return 1;
+    }
+    if (offered.pending && handle_offer(data->vkCode)) {
+        ++g_key_serial;
+        suppress_key_up(data->vkCode);
+        return 1;
+    }
     /* Every physical key-down: "the key right after X" tests use it. */
     if (!cleanup_hotkey_held(data->vkCode)) ++g_key_serial;
     resync_modifiers();
     if (data->vkCode == VK_BACK && g_control_down && g_windows_down) {
         clear_word();
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     if (data->vkCode == VK_SPACE && g_windows_down) {
         clear_intent();
@@ -4717,7 +4812,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     /* Media, browser and launcher keys share scan codes with letters (Play
        is 0x22 like G, Volume Down 0x2E like C). They type nothing. */
     if (data->vkCode >= 0xA6 && data->vkCode <= 0xB7)
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
 
     if (data->vkCode == VK_BACK && !shortcut_modifier_down() &&
         g_undo.valid && GetForegroundWindow() == g_undo.window &&
@@ -4746,7 +4841,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     if (!g_settings.enabled || shortcut_modifier_down()) {
         clear_word();
         clear_history();
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
 
     foreground = GetForegroundWindow();
@@ -4754,7 +4849,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     if (!foreground || language == KS_SLOT_NONE) {
         clear_word();
         clear_history();
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     /*
      * We asked this window to switch layouts a moment ago and it has not
@@ -4840,7 +4935,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             }
             g_prev_word_count = 0;
             clear_history();
-            return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+            return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
         }
         g_prev_word_count = 0;
         /* Remember the longest form of the word before the deletions. */
@@ -4867,7 +4962,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             clear_history();
             if (had_word) forget_layout_request();
         }
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     if (is_navigation(data->vkCode)) {
         clear_word();
@@ -4877,7 +4972,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
         g_capitalize_armed = 0;
         g_capitalize_next = 0;
         g_last_key_was_digit = 0;
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
 
     /* The physical state, not the tracked one: a Shift transition the hook
@@ -4925,7 +5020,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
         clear_word();
         clear_history();
         g_dead_key_word = active_layout_dead_key(data->scanCode, shift, caps);
-        return CallNextHookEx(g_keyboard_hook, code, wparam, lparam);
+        return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     }
     zwnj_key = mapped && slot_is(language, KS_LANG_PERSIAN) &&
                (language == KS_SLOT_A ? token.a : token.b) == (wchar_t)ZWNJ;
@@ -5121,6 +5216,21 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
                                   boundary_key == VK_TAB;
         g_previous_key_joined = 0;
         g_after_enter = boundary_key == VK_RETURN;
+        if (!g_skip_word && !g_overflow_count && !g_word_mixed && g_word_count>0 &&
+            slot_valid(g_word_language)) {
+            wchar_t run[KS_MAX_WORD+1];
+            tokens_to_language(g_word,g_word_count,g_word_language,run);
+            wchar_t normalized[KS_MAX_WORD+1];
+            safe_copy(normalized,KS_MAX_WORD+1,run);
+            lower_for_slot(normalized,g_word_language);
+            if ((mixed_guard && (ks_technical(run) || g_word_fragment)) ||
+                ks_vocab_trusted(&g_pinned_session,normalized) ||
+                (g_settings.personal_dictionary && ks_vocab_trusted(&g_personal_vocabulary,normalized)) ||
+                feedback(run,0)<=-24) {
+                clear_history();clear_word();
+                return deliver_key(code,wparam,lparam,data,translate,shift,caps,foreground,language,capitalize);
+            }
+        }
         /* Snippets and the lone "i" come before every other evaluation:
            the user asked for exactly this text. */
         if (!g_skip_word && !g_overflow_count && !g_word_mixed && g_word_count > 0 &&
@@ -5415,6 +5525,7 @@ static LRESULT CALLBACK mouse_hook_proc(int code, WPARAM wparam, LPARAM lparam) 
     if (code >= 0) g_last_hook_tick = g_last_mouse_tick = GetTickCount();
     if (code >= 0 && (wparam == WM_LBUTTONDOWN || wparam == WM_RBUTTONDOWN ||
                       wparam == WM_MBUTTONDOWN || wparam == WM_XBUTTONDOWN)) {
+        ++g_click_serial;
         data = (MSLLHOOKSTRUCT *)lparam;
         /* Injected clicks count too (remote-control tools, accessibility
            software, pen and touch): KeySwitchFix itself never injects mouse
@@ -5434,7 +5545,7 @@ static LRESULT CALLBACK mouse_hook_proc(int code, WPARAM wparam, LPARAM lparam) 
             /* Applied when the running operation ends (engine_leave). */
             g_engine_interrupted = 1;
             g_reset_pending = 1;
-            return CallNextHookEx(g_mouse_hook, code, wparam, lparam);
+            return pass_hook_event(g_mouse_hook, code, wparam, lparam);
         }
         g_word_untrusted = 0;
         g_dead_key_word = 0;   /* the caret moved: the next word is a new one */
@@ -5456,7 +5567,7 @@ static LRESULT CALLBACK mouse_hook_proc(int code, WPARAM wparam, LPARAM lparam) 
             g_undo.valid = 0;
         }
     }
-    return CallNextHookEx(g_mouse_hook, code, wparam, lparam);
+    return pass_hook_event(g_mouse_hook, code, wparam, lparam);
 }
 
 /*
@@ -5465,6 +5576,8 @@ static LRESULT CALLBACK mouse_hook_proc(int code, WPARAM wparam, LPARAM lparam) 
  * the only reliable sign that the silence was a real hook death rather than
  * input this process was never allowed to see.
  */
+#include "input_thread.inc"
+#ifdef KS_WIN32SIM
 static int install_hooks(void) {
     int was_detached = 0;
     /* Only ERROR_INVALID_HOOK_HANDLE means Windows had already removed it. */
@@ -5481,6 +5594,7 @@ static int install_hooks(void) {
     return was_detached;
 }
 
+#endif
 static void check_hook_health(void) {
     LASTINPUTINFO info;
     DWORD silence;
@@ -5493,10 +5607,7 @@ static void check_hook_health(void) {
          * the in-progress word, sentence, and Undo state are left alone.
          */
         int keyboard_was_down = !g_keyboard_hook;
-        if (!g_keyboard_hook)
-            g_keyboard_hook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboard_hook_proc, g_instance, 0);
-        if (!g_mouse_hook)
-            g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook_proc, g_instance, 0);
+        install_hooks();
         if (keyboard_was_down && g_keyboard_hook) {
             g_last_hook_tick = g_last_keyboard_tick = GetTickCount();
             set_activity(L"Keyboard hook is running again.");
@@ -5542,491 +5653,13 @@ static void check_hook_health(void) {
     }
 }
 
-/* ---- Ctrl+Win+X: clean up the selected text ------------------------------ */
-
-static int open_clipboard_retry(void) {
-    int attempt;
-    for (attempt = 0; attempt < 6; ++attempt) {
-        if (OpenClipboard(g_window)) return 1;
-        Sleep(15);
-    }
-    return 0;
-}
-
-static void clipboard_snapshot_free(CLIPBOARD_SNAPSHOT *snapshot) {
-    int i;
-    for (i = 0; i < snapshot->count; ++i)
-        if (snapshot->data[i]) HeapFree(GetProcessHeap(), 0, snapshot->data[i]);
-    ZeroMemory(snapshot, sizeof(*snapshot));
-}
-
-/* Formats whose clipboard handle is not an HGLOBAL, or that the system
-   synthesises from others, are not copied. */
-static int clipboard_format_copyable(UINT format) {
-    switch (format) {
-        case CF_BITMAP: case CF_ENHMETAFILE: case CF_METAFILEPICT: case CF_PALETTE:
-        case CF_OWNERDISPLAY: case CF_DSPBITMAP: case CF_DSPENHMETAFILE:
-        case CF_DSPMETAFILEPICT: case CF_TEXT: case CF_OEMTEXT: case CF_LOCALE:
-            return 0;
-        default:
-            return format < CF_PRIVATEFIRST || format > CF_GDIOBJLAST;
-    }
-}
-
-static void clipboard_snapshot_take(CLIPBOARD_SNAPSHOT *snapshot) {
-    UINT format = 0;
-    SIZE_T total = 0;
-    clipboard_snapshot_free(snapshot);
-    if (!open_clipboard_retry()) return;
-    snapshot->valid = 1;
-    while ((format = EnumClipboardFormats(format)) != 0) {
-        HANDLE handle;
-        SIZE_T size;
-        const void *source;
-        void *copy;
-        if (!clipboard_format_copyable(format)) continue;
-        if (snapshot->count >= CLIPBOARD_SNAPSHOT_MAX) {
-            snapshot->partial = 1;
-            break;
-        }
-        handle = GetClipboardData(format);
-        if (!handle) continue;
-        size = GlobalSize(handle);
-        if (!size) continue;
-        if (total + size > 32u * 1024u * 1024u) {
-            snapshot->partial = 1;
-            continue;
-        }
-        source = GlobalLock(handle);
-        if (!source) {
-            snapshot->partial = 1;
-            continue;
-        }
-        copy = HeapAlloc(GetProcessHeap(), 0, size);
-        if (!copy) snapshot->partial = 1;
-        if (copy) {
-            memcpy(copy, source, size);
-            snapshot->format[snapshot->count] = format;
-            snapshot->data[snapshot->count] = copy;
-            snapshot->size[snapshot->count] = size;
-            ++snapshot->count;
-            total += size;
-        }
-        GlobalUnlock(handle);
-    }
-    /* Content held only in formats that cannot be copied (a metafile, a
-       private format): restoring "nothing" would destroy it. */
-    if (snapshot->count == 0 && CountClipboardFormats() > 0) snapshot->partial = 1;
-    CloseClipboard();
-}
-
-/* With the clipboard open: ask Windows to keep the current content out of
-   Win+V history and cloud clipboard sync. */
-static void clipboard_mark_private(void) {
-    UINT exclude = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
-    HGLOBAL marker = exclude ? GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD)) : NULL;
-    if (marker) {
-        DWORD *zero = (DWORD *)GlobalLock(marker);
-        if (zero) {
-            *zero = 0;
-            GlobalUnlock(marker);
-        }
-        if (!SetClipboardData(exclude, marker)) GlobalFree(marker);
-    }
-}
-
-static void clipboard_snapshot_restore(const CLIPBOARD_SNAPSHOT *snapshot, DWORD expected_sequence) {
-    int i;
-    if (!snapshot->valid || !open_clipboard_retry()) return;
-    /* Checked with the clipboard open: a copy that landed meanwhile is
-       newer than the snapshot and must not be clobbered. */
-    if (GetClipboardSequenceNumber() != expected_sequence) {
-        CloseClipboard();
-        return;
-    }
-    EmptyClipboard();
-    for (i = 0; i < snapshot->count; ++i) {
-        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, snapshot->size[i]);
-        void *buffer = memory ? GlobalLock(memory) : NULL;
-        if (!buffer) {
-            if (memory) GlobalFree(memory);
-            continue;
-        }
-        memcpy(buffer, snapshot->data[i], snapshot->size[i]);
-        GlobalUnlock(memory);
-        if (!SetClipboardData(snapshot->format[i], memory)) GlobalFree(memory);
-    }
-    /* Putting the old content back is not a new copy: keep it out of the
-       clipboard history too. */
-    clipboard_mark_private();
-    CloseClipboard();
-}
-
-static wchar_t *clipboard_text_copy(void) {
-    wchar_t *copy = NULL;
-    HANDLE handle;
-    const wchar_t *text;
-    size_t length;
-    size_t limit;
-    if (!open_clipboard_retry()) return NULL;
-    handle = GetClipboardData(CF_UNICODETEXT);
-    if (handle) {
-        limit = GlobalSize(handle) / sizeof(wchar_t);
-        text = (const wchar_t *)GlobalLock(handle);
-        if (text && limit) {
-            for (length = 0; length < limit && text[length]; ++length) {}
-            if (length < 1024u * 1024u) {
-                copy = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, (length + 1) * sizeof(wchar_t));
-                if (copy) {
-                    memcpy(copy, text, length * sizeof(wchar_t));
-                    copy[length] = 0;
-                }
-            }
-            GlobalUnlock(handle);
-        }
-    }
-    CloseClipboard();
-    return copy;
-}
-
-static int clipboard_set_text(const wchar_t *text) {
-    size_t bytes = (wcslen(text) + 1) * sizeof(wchar_t);
-    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
-    void *buffer;
-    int ok = 0;
-    if (!memory) return 0;
-    buffer = GlobalLock(memory);
-    if (!buffer) {
-        GlobalFree(memory);
-        return 0;
-    }
-    memcpy(buffer, text, bytes);
-    GlobalUnlock(memory);
-    if (open_clipboard_retry()) {
-        EmptyClipboard();
-        ok = SetClipboardData(CF_UNICODETEXT, memory) != NULL;
-        /* A clean-up passes through the clipboard for a moment: keep it out
-           of Win+V history and cloud clipboard sync. */
-        if (ok) clipboard_mark_private();
-        CloseClipboard();
-    }
-    if (!ok) GlobalFree(memory);
-    return ok;
-}
-
-static int send_shortcut(WORD key) {
-    INPUT inputs[4];
-    UINT count = 0;
-    ZeroMemory(inputs, sizeof(inputs));
-    inputs[count].type = INPUT_KEYBOARD;
-    inputs[count].ki.wVk = VK_CONTROL;
-    inputs[count].ki.dwExtraInfo = INPUT_MARKER;
-    ++count;
-    add_virtual_input(inputs, &count, key);
-    inputs[count].type = INPUT_KEYBOARD;
-    inputs[count].ki.wVk = VK_CONTROL;
-    inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
-    inputs[count].ki.dwExtraInfo = INPUT_MARKER;
-    ++count;
-    /* 0 when Windows blocked it (an elevated window ignores our input). */
-    return SendInput(count, inputs, sizeof(INPUT)) == count;
-}
-
-static void finish_selection_cleanup(void) {
-    KillTimer(g_window, ID_TIMER_CLEANUP);
-    g_cleanup_step = 0;
-    clipboard_snapshot_free(&g_cleanup_saved_clipboard);
-}
-
-static int any_modifier_down(void) {
-    return key_down(VK_CONTROL) || key_down(VK_LWIN) || key_down(VK_RWIN) ||
-           key_down(VK_SHIFT) || key_down(VK_MENU) || key_down('X');
-}
-
-/*
- * Step 1: wait until every modifier and X are released (injecting Ctrl+C
- * while Win or Shift is still down would be another shortcut entirely),
- * then snapshot the clipboard and copy the selection.
- * Step 2: once the clipboard shows the copy, read it back, clean it, paste
- * it, and give the application time to take the paste (slow editors read
- * the clipboard late, so the wait is generous).
- * Step 4: put the user's own clipboard back — unless something else has
- * been copied meanwhile.
- */
-static HWND g_cleanup_target;
-
-/* The clipboard was last written by the application being cleaned up (a
-   Store app's frame and content are different processes). */
-static int clipboard_owned_by_cleanup_target(void) {
-    HWND owner = GetClipboardOwner();
-    DWORD owner_process = 0;
-    DWORD target_process = 0;
-    DWORD focus_process = 0;
-    if (!owner) return 0;
-    GetWindowThreadProcessId(owner, &owner_process);
-    GetWindowThreadProcessId(g_cleanup_target, &target_process);
-    GetWindowThreadProcessId(focused_window(g_cleanup_target), &focus_process);
-    return owner_process == target_process || owner_process == focus_process;
-}
-
-static unsigned long g_cleanup_focus_serial;
-static unsigned long g_cleanup_key_serial;
-
-/* 0: clean up the selection; 1: convert it to the other layout (4.4). */
-static int g_cleanup_convert;
-/* The layout the converted text belongs to: the application is asked to
-   switch to it after the paste. */
-static KS_SLOT g_cleanup_convert_target;
-
-/*
- * Rewrites text as the same keys would have typed it in the other layout
- * of the pair: "sghl" becomes "سلام" and back. The direction is the script
- * most of its letters are in. Characters that no key of the pair types
- * stay as they are. Returns 1 when anything changed.
- */
-static int convert_text_layout(wchar_t *text, KS_SLOT *target_slot) {
-    static KS_TOKEN table[2 * 0x40];
-    int entries = 0;
-    int votes[3] = {0, 0, 0};
-    DWORD scan;
-    int shift;
-    KS_SLOT source;
-    KS_SLOT target;
-    wchar_t *cursor;
-    int changed = 0;
-    for (scan = 0x02; scan < 0x40 && entries + 2 <= (int)(sizeof(table) / sizeof(table[0])); ++scan)
-        for (shift = 0; shift < 2; ++shift) {
-            KS_TOKEN token;
-            if (map_physical_key(scan, shift, 0, &token) > 0 && token.a && token.b && token.a != token.b)
-                table[entries++] = token;
-        }
-    for (cursor = text; *cursor; ++cursor) {
-        if (!ks_is_letter(*cursor)) continue;
-        if (script_of(*cursor) == g_slots[KS_SLOT_A].script) ++votes[KS_SLOT_A];
-        else if (script_of(*cursor) == g_slots[KS_SLOT_B].script) ++votes[KS_SLOT_B];
-    }
-    if (!votes[KS_SLOT_A] && !votes[KS_SLOT_B]) return 0;
-    source = votes[KS_SLOT_B] > votes[KS_SLOT_A] ? KS_SLOT_B : KS_SLOT_A;
-    target = KS_OTHER_SLOT(source);
-    for (cursor = text; *cursor; ++cursor) {
-        int i;
-        /* A half-space was Shift+Space: a space in the other layout. */
-        if (*cursor == (wchar_t)ZWNJ && slot_is(source, KS_LANG_PERSIAN)) {
-            *cursor = L' ';
-            changed = 1;
-            continue;
-        }
-        for (i = 0; i < entries; ++i) {
-            wchar_t from = source == KS_SLOT_A ? table[i].a : table[i].b;
-            if (from == *cursor) {
-                *cursor = source == KS_SLOT_A ? table[i].b : table[i].a;
-                changed = 1;
-                break;
-            }
-        }
-    }
-    if (target_slot) *target_slot = target;
-    return changed;
-}
-
-static void start_selection_cleanup(int convert) {
-    HWND foreground = GetForegroundWindow();
-    if (g_cleanup_step) return;
-    g_cleanup_convert = convert;
-    if (!foreground || foreground == g_window) {
-        set_activity(convert ? L"Select text in another application, then press Ctrl + Win + Z."
-                             : L"Select text in another application, then press Ctrl + Win + X.");
-        return;
-    }
-    /* Never inject Ctrl+C into a terminal (it interrupts the running
-       program), a remote session, a password manager, or an excluded app. */
-    if (process_is_excluded(foreground) || spelling_skipped_process(foreground)) {
-        set_activity(L"Clean-up is not available in this application (terminal, remote session, or excluded app).");
-        return;
-    }
-    g_cleanup_step = 1;
-    g_cleanup_retries = 0;
-    g_cleanup_started_at = GetTickCount();
-    g_cleanup_target = foreground;
-    g_cleanup_focus_serial = g_focus_serial;
-    g_cleanup_key_serial = g_key_serial;
-    SetTimer(g_window, ID_TIMER_CLEANUP, 30, NULL);
-}
-
-/* The target is still where the clean-up started: same window, same field,
-   no key typed (which would move the caret or replace the selection), no
-   key slipped past an operation. Checked again right before each injected
-   shortcut, because reading the clipboard can take a while. */
-static int cleanup_target_unchanged(void) {
-    return GetForegroundWindow() == g_cleanup_target && g_focus_serial == g_cleanup_focus_serial &&
-           g_key_serial == g_cleanup_key_serial && !g_engine_interrupted;
-}
-
-static void continue_selection_cleanup(void) {
-    /* The user switched windows, moved to another field, or typed (moving
-       the caret or the selection) meanwhile: never paste somewhere else. */
-    if ((g_cleanup_step == 1 || g_cleanup_step == 2) && !cleanup_target_unchanged()) {
-        set_activity(L"Clean-up cancelled: the window changed.");
-        if (g_cleanup_step == 1) {
-            finish_selection_cleanup();
-            return;
-        }
-        /* Ctrl+C was sent. If the copy has landed, the clipboard holds the
-           selection, and that is the state the restore must replace. */
-        if (GetClipboardSequenceNumber() != g_cleanup_sequence && clipboard_owned_by_cleanup_target())
-            g_cleanup_sequence = GetClipboardSequenceNumber();
-        g_cleanup_step = 4;   /* put the user's clipboard back */
-    }
-    switch (g_cleanup_step) {
-        case 1:
-            if (any_modifier_down()) {
-                if (GetTickCount() - g_cleanup_started_at > 3000u) finish_selection_cleanup();
-                return;
-            }
-            {
-                /* Saving the clipboard asks its owner to render every
-                   format. An owner that does not answer would hold this
-                   thread, and with it every key and mouse move (the hooks
-                   live here), until Windows gives up on it. */
-                HWND owner = GetClipboardOwner();
-                if (owner && IsHungAppWindow(owner)) {
-                    set_activity(L"Skipped: the program that owns the clipboard is not responding.");
-                    finish_selection_cleanup();
-                    return;
-                }
-            }
-            clipboard_snapshot_take(&g_cleanup_saved_clipboard);
-            if (!g_cleanup_saved_clipboard.valid || g_cleanup_saved_clipboard.partial) {
-                /* What is on the clipboard now could not be saved: copying
-                   over it would lose it for good. */
-                set_activity(L"Clean-up skipped: the clipboard is busy or holds data too large to save and restore.");
-                finish_selection_cleanup();
-                return;
-            }
-            g_cleanup_sequence = GetClipboardSequenceNumber();
-            /* Saving the clipboard can take a while: look again. */
-            if (!cleanup_target_unchanged() || any_modifier_down()) {
-                set_activity(L"Clean-up cancelled: the window changed.");
-                finish_selection_cleanup();
-                return;
-            }
-            if (!send_shortcut('C')) {
-                set_activity(L"Clean-up is not possible here: the window runs as administrator.");
-                finish_selection_cleanup();
-                return;
-            }
-            g_cleanup_step = 2;
-            SetTimer(g_window, ID_TIMER_CLEANUP, 120, NULL);
-            return;
-        case 2: {
-            wchar_t *text;
-            if (GetClipboardSequenceNumber() == g_cleanup_sequence) {
-                /* Slow applications copy asynchronously; wait a little. */
-                if (++g_cleanup_retries < 5) return;
-                set_activity(L"Nothing was selected, or the application did not copy it.");
-                finish_selection_cleanup();
-                return;
-            }
-            /* The clipboard now holds the selection: that is the state a
-               later restore must find untouched. */
-            g_cleanup_sequence = GetClipboardSequenceNumber();
-            {
-                /* The copy must come from the application being cleaned up,
-                   not from another program that copied meanwhile. */
-                HWND owner = GetClipboardOwner();
-                DWORD owner_process = 0;
-                DWORD target_process = 0;
-                DWORD focus_process = 0;
-                if (owner) GetWindowThreadProcessId(owner, &owner_process);
-                GetWindowThreadProcessId(g_cleanup_target, &target_process);
-                /* Store apps: the frame and the app are different processes. */
-                GetWindowThreadProcessId(focused_window(g_cleanup_target), &focus_process);
-                if (owner && owner_process != target_process && owner_process != focus_process) {
-                    set_activity(L"Clean-up cancelled: another program changed the clipboard.");
-                    finish_selection_cleanup();
-                    return;
-                }
-            }
-            text = clipboard_text_copy();
-            if (text && GetClipboardSequenceNumber() != g_cleanup_sequence) {
-                set_activity(L"Clean-up cancelled: the clipboard changed while it was read.");
-                HeapFree(GetProcessHeap(), 0, text);
-                finish_selection_cleanup();
-                return;
-            }
-            if (!text || !*text) {
-                set_activity(L"The selection is not text.");
-                if (text) HeapFree(GetProcessHeap(), 0, text);
-                g_cleanup_step = 4;
-                SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
-                return;
-            }
-            if (g_cleanup_convert) {
-                if (!convert_text_layout(text, &g_cleanup_convert_target)) {
-                    set_activity(L"Nothing in the selection is typed with the letter keys of your two layouts.");
-                    HeapFree(GetProcessHeap(), 0, text);
-                    g_cleanup_step = 4;
-                    SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
-                    return;
-                }
-            } else
-            /* The Persian clean-ups only where Persian is one of the two
-               languages: Arabic text keeps its ي ك, Russian text its digits. */
-            if (!ks_clean_text(text, g_settings.persian_letters && slot_of_model(KS_LANG_PERSIAN) != KS_SLOT_NONE,
-                               slot_of_model(KS_LANG_PERSIAN) != KS_SLOT_NONE ? g_settings.digits : KS_DIGITS_OFF,
-                               g_settings.punctuation && slot_of_model(KS_LANG_PERSIAN) != KS_SLOT_NONE)) {
-                set_activity(L"The selected text is already clean.");
-                HeapFree(GetProcessHeap(), 0, text);
-                g_cleanup_step = 4;
-                SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
-                return;
-            }
-            if (!clipboard_set_text(text)) {
-                set_activity(L"Could not write to the clipboard.");
-                HeapFree(GetProcessHeap(), 0, text);
-                /* It may have been emptied: restore over whatever is there. */
-                g_cleanup_sequence = GetClipboardSequenceNumber();
-                g_cleanup_step = 4;
-                SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
-                return;
-            }
-            HeapFree(GetProcessHeap(), 0, text);
-            g_cleanup_sequence = GetClipboardSequenceNumber();
-            if (!cleanup_target_unchanged() || any_modifier_down()) {
-                /* Reading the clipboard pumped messages and the user moved
-                   on: never paste somewhere else. */
-                set_activity(L"Clean-up cancelled: the window changed.");
-                g_cleanup_step = 4;
-                SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
-                return;
-            }
-            send_shortcut('V');
-            if (g_cleanup_convert) {
-                /* What follows is typed in the layout the text now is in. */
-                request_layout(g_cleanup_target, g_cleanup_convert_target);
-                remember_intent(g_cleanup_target, g_cleanup_convert_target, 3);
-                set_activity(L"Selection converted to the other keyboard layout.");
-            } else
-            set_activity(L"Selection cleaned up: Persian letters, digits and punctuation.");
-            g_cleanup_step = 4;
-            SetTimer(g_window, ID_TIMER_CLEANUP, 900, NULL);
-            return;
-        }
-        case 4:
-            /* Restore only if nobody copied something newer meanwhile. */
-            clipboard_snapshot_restore(&g_cleanup_saved_clipboard, g_cleanup_sequence);
-            finish_selection_cleanup();
-            return;
-        default:
-            finish_selection_cleanup();
-            return;
-    }
-}
+#include "selection.inc"
 
 static void show_tray_menu(int x, int y) {
     HMENU menu = CreatePopupMenu();
     HMENU language_menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, IDM_OPEN, L"Open KeySwitchFix");
+    AppendMenuW(menu,MF_STRING,IDM_STUDIO,L"Writing preferences and profiles…");
     AppendMenuW(menu, MF_STRING | (g_settings.enabled ? MF_CHECKED : 0), IDM_TOGGLE,
                 L"Enable automatic correction");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -6069,9 +5702,10 @@ static void show_tray_menu(int x, int y) {
         AppendMenuW(helpers_menu, MF_STRING | MF_GRAYED, IDM_CLEANUP,
                     g_cleanup_hotkey_registered ? L"Clean up selected text:  Ctrl + Win + X"
                                                 : L"Clean up selected text: hotkey used by another app");
+        wchar_t convert_label[100];
+        swprintf(convert_label,100,L"Convert selection:  Ctrl + Win + %lc",(wint_t)convert_key());
         AppendMenuW(helpers_menu, MF_STRING | MF_GRAYED, IDM_CONVERT,
-                    g_convert_hotkey_registered ? L"Convert selected text to the other layout:  Ctrl + Win + Z"
-                                                : L"Convert selected text: hotkey used by another app");
+                    g_convert_hotkey_registered ? convert_label : L"Convert selected text: hotkey unavailable");
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)helpers_menu, L"Typing helpers");
     }
     {
@@ -6536,11 +6170,12 @@ static int version_newer(const wchar_t *tag, const wchar_t *current) {
     for (i = 0; i < 3; ++i) {
         int digits = 0;
         while (*tag >= L'0' && *tag <= L'9' && digits < 5) { a[i] = a[i] * 10 + (*tag++ - L'0'); ++digits; }
-        if (*tag >= L'0' && *tag <= L'9') return 0;
+        if (!digits || (*tag >= L'0' && *tag <= L'9')) return 0;
         if (*tag != L'.') break;
+        if (i==2) return 0;
         ++tag;
     }
-    if (*tag && *tag != L'.') return 0;   /* "4.5.0-beta" is not offered */
+    if (*tag || i==0) return 0;   /* "4.5.0-beta" is not offered */
     for (i = 0; i < 3; ++i) {
         while (*current >= L'0' && *current <= L'9') b[i] = b[i] * 10 + (*current++ - L'0');
         if (*current != L'.') break;
@@ -6554,7 +6189,7 @@ static int version_newer(const wchar_t *tag, const wchar_t *current) {
 #ifndef KS_WIN32SIM
 static DWORD WINAPI update_check_thread(LPVOID unused) {
     HINTERNET session = NULL, connection = NULL, request = NULL;
-    char body[4096];
+    char body[131072];
     DWORD used = 0;
     wchar_t found[24];
     (void)unused;
@@ -6577,7 +6212,7 @@ static DWORD WINAPI update_check_thread(LPVOID unused) {
         if (WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX) &&
             status == 200) {
-            /* The tag is near the start of the answer; 4 KB is plenty. */
+            /* Bound response memory and require a complete tag. */
             for (;;) {
                 DWORD got = 0;
                 if (used >= sizeof(body) - 1 ||
@@ -6586,24 +6221,7 @@ static DWORD WINAPI update_check_thread(LPVOID unused) {
                 used += got;
             }
             body[used] = 0;
-            {
-                const char *key = strstr(body, "\"tag_name\"");
-                const char *value = key ? strchr(key + 10, ':') : NULL;
-                value = value ? strchr(value, '"') : NULL;
-                if (value) {
-                    int i = 0;
-                    for (++value; *value && *value != '"' && i < 23; ++value) {
-                        /* Digits, dots and a leading v only. */
-                        if ((*value >= '0' && *value <= '9') || *value == '.' || *value == 'v' || *value == 'V')
-                            found[i++] = (wchar_t)*value;
-                        else {
-                            i = 0;
-                            break;
-                        }
-                    }
-                    found[i] = 0;
-                }
-            }
+            if (!ks_release_tag(body,found)) found[0]=0;
         }
     }
     if (request) WinHttpCloseHandle(request);
@@ -6627,9 +6245,24 @@ static void update_check_now(int force) {
     if (!force && g_update_checked_at && now - g_update_checked_at < 24ull * 60 * 60 * 1000) return;
     g_update_checked_at = now ? now : 1;
 #ifndef KS_WIN32SIM
+    FILETIME ft;
+    ULARGE_INTEGER stamp;
+    wchar_t schedule[MAX_PATH];
+    if (!g_data_directory[0] || !path_join(schedule,MAX_PATH,g_data_directory,L"\\",L"update-check.ini")) return;
+    DWORD last = GetPrivateProfileIntW(L"General",L"LastAttempt",0,schedule);
+    DWORD hour;
+    GetSystemTimeAsFileTime(&ft);
+    stamp.LowPart=ft.dwLowDateTime;stamp.HighPart=ft.dwHighDateTime;
+    hour=(DWORD)(stamp.QuadPart/10000000ull - 11644473600ull);
+    if (last && last<=hour && hour-last<86400) {g_update_checked_at=0;return;}
     if (InterlockedCompareExchange(&g_update_running, 1, 0) == 0) {
         HANDLE thread = CreateThread(NULL, 0, update_check_thread, NULL, 0, NULL);
-        if (thread) CloseHandle(thread);
+        if (thread) {
+            wchar_t value[32];
+            swprintf(value,32,L"%lu",(unsigned long)hour);
+            WritePrivateProfileStringW(L"General",L"LastAttempt",value,schedule);
+            CloseHandle(thread);
+        }
         else InterlockedExchange(&g_update_running, 0);
     }
 #endif
@@ -6897,7 +6530,7 @@ static void apply_controls(void) {
         set_activity(g_startup_failure ? g_startup_failure
                                        : L"Setting saved, but Windows did not accept the Start with Windows entry.");
     else
-        set_activity(L"Setting saved.");
+        set_activity(L"Setting applied.");
     /* A new pair is loaded from the message loop: a pack can take a moment
        to read, and nothing may change under a hook call in progress. The
        lists show the new pair at once (a swap changes both), so a late
@@ -6946,12 +6579,12 @@ static void update_shortcuts_text(void) {
     swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
              L"Undo a correction:  Backspace right after it%ls\n"
              L"Pause or resume everywhere:  Ctrl + Win + K%ls\n"
-             L"Clean up selected text:  Ctrl + Win + X%ls     Convert its layout:  Ctrl + Win + Z%ls\n"
+             L"Clean up selected text:  Ctrl + Win + X%ls     Convert its layout:  Ctrl + Win + %lc%ls\n"
              L"Switch pages here:  Ctrl + Tab     Hide this window:  Esc",
              g_hotkey_registered ? L", or Ctrl + Win + Backspace" : L"",
              g_toggle_hotkey_registered ? L"" : L"   (unavailable: used by another app)",
              g_cleanup_hotkey_registered ? L"" : L" (unavailable)",
-             g_convert_hotkey_registered ? L"" : L" (unavailable)");
+             (wint_t)convert_key(),g_convert_hotkey_registered ? L"" : L" (unavailable)");
     set_label_text(g_shortcuts_label, buffer);
 }
 
@@ -7226,7 +6859,7 @@ static void create_ui(HWND window) {
     SendMessageW(g_my_word, EM_SETLIMITTEXT, KS_MAX_WORD, 0);
     button(window, 2, L"&Keep", UI_CONTROL_LEFT + 192, UI_ROW(5) + 16, 84, IDC_MY_WORD_ADD);
     button(window, 2, L"Remo&ve", UI_CONTROL_LEFT + 284, UI_ROW(5) + 16, 92, IDC_MY_WORD_REMOVE);
-    button(window, 2, L"Open lis&t…", UI_CONTROL_LEFT + 384, UI_ROW(5) + 16, 120, IDC_MY_WORDS_OPEN);
+    button(window, 2, L"&Manage…", UI_CONTROL_LEFT + 384, UI_ROW(5) + 16, 120, IDM_STUDIO);
 
     /* Page 3: Statistics. */
     create_tile(window, 0, UI_LABEL_LEFT, UI_ROW(0) - 4, L"layout fixes today");
@@ -7749,7 +7382,22 @@ static void hide_dashboard(HWND window) {
     }
 }
 
+#include "feedback_store.inc"
+#include "studio.inc"
+
+static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lparam);
 static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+#ifndef KS_WIN32SIM
+    EnterCriticalSection(&engine_lock);
+    if (!g_engine_depth) resync_after_contention();
+    LRESULT result=window_dispatch(window,message,wparam,lparam);
+    LeaveCriticalSection(&engine_lock);
+    return result;
+#else
+    return window_dispatch(window,message,wparam,lparam);
+#endif
+}
+static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     if (g_taskbar_created_message && message == g_taskbar_created_message) {
         g_tray_retries = 0;
         reload_tray_icons();
@@ -8003,6 +7651,12 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
                 case IDM_OPEN_MEMORY:
                     open_memory_file();
                     return 0;
+#ifndef KS_WIN32SIM
+                case IDM_STUDIO:
+                    if (DialogBoxParamW(g_instance,MAKEINTRESOURCEW(580),window,studio_proc,0)==-1)
+                        set_activity(L"Could not open writing preferences.");
+                    return 0;
+#endif
                 case IDM_OPEN_MY_WORDS:
                 case IDC_MY_WORDS_OPEN:
                     open_my_words();
@@ -8019,7 +7673,7 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
                     }
                     return 0;
                 case IDM_CONVERT:
-                    set_activity(L"Select text in any application and press Ctrl + Win + Z to convert it to the other layout.");
+                    set_activity(L"Select text and use the conversion shortcut shown on the Shortcuts page.");
                     return 0;
                 case IDC_MY_WORD_ADD:
                 case IDC_MY_WORD_REMOVE: {
@@ -8049,7 +7703,7 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
                         set_activity_pair(L"Removed", start, L"corrected again from now on");
                         SetWindowTextW(g_my_word, L"");
                     } else
-                        set_activity(L"That word is not among your kept words.");
+                        set_activity(L"Word missing or dictionary could not be saved.");
                     return 0;
                 }
                 case IDC_FORGET_MEMORY:
@@ -8144,6 +7798,10 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
             }
             break;
         case WM_TIMER:
+            if (wparam==ID_HINT_TIMER) {
+                if (g_cleanup_step!=7 && !offer_valid()) {offered.pending=0;hide_hint();}
+                return 0;
+            }
             if (wparam == ID_TIMER_STATUS) {
                 if (IsWindowVisible(window) && !IsIconic(window))
                     update_diagnostics_ui();
@@ -8217,6 +7875,7 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
                 return 0;
             }
             if (wparam == ID_TIMER_SNIPPETS) {
+                flush_feedback();
                 if (g_settings.snippets) snippets_reload(0);
                 if (g_pending_keep[0] && GetTickCount() - g_pending_keep_at > 10000u) keep_word_soon();
                 personal_dictionary_poll();
@@ -8229,6 +7888,21 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
                 return 0;
             }
             break;
+        case WM_APP+47:
+            KillTimer(window,ID_TIMER_SMART_CORRECTION);
+            if (wparam && wparam<10000) SetTimer(window,ID_TIMER_SMART_CORRECTION,(UINT)wparam,NULL);
+            return 0;
+        case WM_SETTINGS_FAILED:
+            set_activity(L"Settings could not be saved. Check permissions and disk space.");
+            return 0;
+        case WM_SUGGEST:
+            if (offer_valid()) {
+                wchar_t prompt[180];
+                swprintf(prompt,180,L"\n%ls  →  %ls\nTab to accept    •    Esc to dismiss",
+                         offered.decision.original,offered.decision.replacement);
+                show_hint(prompt);
+            } else if (g_cleanup_step!=7) hide_hint();
+            return 0;
         case WM_APP_DIAGNOSTIC:
             if (IsWindowVisible(window)) update_diagnostics_ui();
             return 0;
@@ -8237,7 +7911,7 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
             return 0;
         case WM_APP_UPDATE: {
             const wchar_t *version = (const wchar_t *)lparam;
-            if (version && version_newer(version, APP_VERSION) && wcscmp(version, g_update_version) != 0) {
+            if (g_settings.check_updates && version && version_newer(version, APP_VERSION) && wcscmp(version, g_update_version) != 0) {
                 wchar_t text[160];
                 safe_copy(g_update_version, 24, version);
                 swprintf(text, 160, L"Version %ls is available. Open the tray menu to see the download page.",
@@ -8333,6 +8007,11 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
             }
             break;
         case WM_DESTROY:
+            flush_feedback();
+#ifndef KS_WIN32SIM
+            if (offer_popup) DestroyWindow(offer_popup);
+            if (preview_text) HeapFree(GetProcessHeap(),0,preview_text);
+#endif
             KillTimer(window, ID_TIMER_STATUS);
             KillTimer(window, ID_TIMER_UNDO);
             KillTimer(window, ID_TIMER_SMART_CORRECTION);
@@ -8349,7 +8028,7 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
             memory_save();
             /* Exit right after a clean-up pasted: the user's own clipboard
                goes back before the snapshot is dropped. */
-            if (g_cleanup_step == 4)
+            if (g_cleanup_step == 4 || g_cleanup_step == 6 || g_cleanup_step == 7)
                 clipboard_snapshot_restore(&g_cleanup_saved_clipboard, g_cleanup_sequence);
             else if (g_cleanup_step == 2 && GetClipboardSequenceNumber() != g_cleanup_sequence) {
                 /* Exit between Ctrl+C and the paste: the clipboard holds the
@@ -8373,8 +8052,12 @@ static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wpara
             if (g_convert_hotkey_registered) UnregisterHotKey(window, ID_HOTKEY_CONVERT);
             if (g_focus_event_hook) UnhookWinEvent(g_focus_event_hook);
             if (g_state_event_hook) UnhookWinEvent(g_state_event_hook);
+#ifndef KS_WIN32SIM
+            stop_input();
+#else
             if (g_keyboard_hook) UnhookWindowsHookEx(g_keyboard_hook);
             if (g_mouse_hook) UnhookWindowsHookEx(g_mouse_hook);
+#endif
             g_tray.uFlags = 0;
             Shell_NotifyIconW(NIM_DELETE, &g_tray);
             destroy_ui(window);
@@ -8494,6 +8177,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     g_alt_down = key_down(VK_MENU) || key_down(VK_LMENU) || key_down(VK_RMENU);
     g_windows_down = key_down(VK_LWIN) || key_down(VK_RWIN);
     g_show_message = RegisterWindowMessageW(L"KeySwitchFix.ShowDashboard");
+#ifndef KS_WIN32SIM
+    InitializeCriticalSection(&engine_lock);
+#endif
     mutex = CreateMutexW(NULL, TRUE, APP_MUTEX);
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = NULL;
@@ -8541,6 +8227,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     ks_context_reset(&g_intent_context);
     activity_before_load = g_activity_count;
     load_settings();
+#ifndef KS_WIN32SIM
+    studio_load();
+    if (g_data_directory[0] && path_join(feedback_path,MAX_PATH,g_data_directory,L"\\",L"decisions.bin")
+        && !feedback_file(1)) set_activity(L"Saved decisions could not be loaded.");
+#endif
     language_pair_ok = apply_language_pair();
     load_personal_dictionary();
     controls.dwSize = sizeof(controls);
@@ -8587,6 +8278,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         return 4;
     }
 
+#ifndef KS_WIN32SIM
+    EnterCriticalSection(&engine_lock);
+#endif
     stats_load();
     snippets_reload(1);
     memory_load();
@@ -8631,7 +8325,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     if (g_settings.check_updates) SetTimer(g_window, ID_TIMER_UPDATE, 60000u, NULL);
     /* Ctrl + Win + Z converts the selected text to the other layout. */
     g_convert_hotkey_registered = RegisterHotKey(g_window, ID_HOTKEY_CONVERT,
-                                                  MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, 'Z');
+                                                  MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, convert_key());
     add_tray_icon();
     update_diagnostics_ui();
 
@@ -8639,12 +8333,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     if (show_window) show_main_window();
     else ShowWindow(g_window, SW_HIDE);
 
+#ifndef KS_WIN32SIM
+    LeaveCriticalSection(&engine_lock);
+#endif
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         /* Tab, arrows, mnemonics and Ctrl+Tab inside the dashboard. */
         if (dashboard_message(&message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+#ifndef KS_WIN32SIM
+    drain_settings();
+    DeleteCriticalSection(&engine_lock);
+#endif
     release_language_pair();
     if (g_com_ready) CoUninitialize();
     CloseHandle(mutex);

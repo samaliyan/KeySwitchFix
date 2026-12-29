@@ -169,7 +169,7 @@ int main(void) {
     size_t i;
     int failed = 0;
 
-    setlocale(LC_ALL, "C.UTF-8");
+    if (!setlocale(LC_ALL, "C.UTF-8") && !setlocale(LC_ALL, ".UTF8")) return 2;
     for (i = 0; i < 16; ++i) {
         char path[128];
         size_t size = 0;

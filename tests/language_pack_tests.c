@@ -110,7 +110,7 @@ int main(void) {
     size_t i;
     wchar_t form[KS_MAX_WORD + 1];
 
-    setlocale(LC_ALL, "C.UTF-8");
+    if (!setlocale(LC_ALL, "C.UTF-8") && !setlocale(LC_ALL, ".UTF8")) return 2;
 
     /* ---- The pack format ---- */
     data = load_file("tests/fixtures/ru-mini.kslang", &size);

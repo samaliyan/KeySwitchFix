@@ -1,3 +1,14 @@
+## [5.0.0] — Unreleased
+
+- Preserve the selection when shortcut keys are released during hotkey dispatch. Cancel on focus changes or new input.
+
+- Writing preferences, application profiles, suggestions, feedback and dictionary manager.
+- Safer clipboard operations, selection preview, advanced Persian spacing and mixed-language protection.
+- Native UTF-8 test fallback and update scheduling repairs.
+- Separate hook thread with fail-open handling, optional DPAPI feedback storage, conservative Persian spelling and additional spacing rules.
+- Multiline RichEdit RTF conversion with variable-length edits, clipboard sequence reconciliation and optional timestamped release signing.
+- HTML selection conversion with offset verification and native Windows, Office and Chrome integration tests.
+
 # Changelog
 
 All notable changes to KeySwitchFix are documented here. The project follows [Semantic Versioning](https://semver.org/).

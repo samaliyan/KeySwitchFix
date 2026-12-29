@@ -1,0 +1,49 @@
+/* Standard dialog units scale with the user's Windows font. */
+#include <windows.h>
+580 DIALOGEX 0,0,486,333
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "KeySwitchFix   /   Writing preferences"
+FONT 9,"Segoe UI"
+BEGIN
+ GROUPBOX "Correction", 700, 8,5,231,96
+ AUTOCHECKBOX "Suggest uncertain fixes after Space (Tab / Esc)",601,16,19,218,12
+ AUTOCHECKBOX "Learn from accepted and rejected fixes",602,16,34,205,12
+ AUTOCHECKBOX "Protect technical terms and mixed case",603,16,49,212,12
+ AUTOCHECKBOX "Explain the latest correction",604,16,64,140,12
+ PUSHBUTTON "Reset learning",605,157,63,74,15
+ AUTOCHECKBOX "Keep decisions on this PC (encrypted, opt-in)",632,16,81,216,12
+ GROUPBOX "Selected text", 702,245,5,233,96
+ AUTOCHECKBOX "Repair only likely wrong words",606,253,19,218,12
+ AUTOCHECKBOX "Preview first (F8 to paste, Esc to cancel)",607,253,34,216,12
+ AUTOCHECKBOX "Persian spacing and word forms (Ctrl + Win + X)",608,253,49,219,12
+ LTEXT "Direction",703,253,70,53,12
+ COMBOBOX 609,301,68,89,75,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ LTEXT "Ctrl+Win+",735,394,70,43,12
+ COMBOBOX 631,437,68,33,90,CBS_DROPDOWNLIST | WS_TABSTOP
+ GROUPBOX "Application profiles", 704,8,105,231,158
+ COMBOBOX 610,16,120,215,100,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP | CBS_AUTOHSCROLL
+ LTEXT "Correction",705,16,144,72,12
+ COMBOBOX 611,93,141,138,84,CBS_DROPDOWNLIST | WS_TABSTOP
+ LTEXT "Spelling",706,16,164,72,12
+ COMBOBOX 612,93,161,138,98,CBS_DROPDOWNLIST | WS_TABSTOP
+ LTEXT "Language bias",707,16,184,72,12
+ COMBOBOX 613,93,181,138,90,CBS_DROPDOWNLIST | WS_TABSTOP
+ AUTOCHECKBOX "Disable feedback for this application",614,16,202,212,12
+ PUSHBUTTON "Save profile",615,16,218,104,17
+ PUSHBUTTON "Delete profile",616,126,218,105,17
+ LTEXT "Enter a file name, e.g. WINWORD.EXE. Existing exclusions still take precedence.",708,16,238,215,22
+ GROUPBOX "My words", 709,245,105,233,158
+ LTEXT "Find / edit",710,253,122,48,11
+ EDITTEXT 620,302,119,166,15,ES_AUTOHSCROLL
+ LISTBOX 621,253,139,215,71,LBS_EXTENDEDSEL | LBS_NOTIFY | LBS_SORT | WS_VSCROLL | WS_TABSTOP | LBS_NOINTEGRALHEIGHT
+ PUSHBUTTON "Add",622,253,214,56,16
+ PUSHBUTTON "Rename",623,313,214,66,16
+ PUSHBUTTON "Remove selected",624,383,214,85,16
+ PUSHBUTTON "Import…",625,253,234,65,16
+ PUSHBUTTON "Export…",626,322,234,65,16
+ PUSHBUTTON "Edit file…",627,391,234,77,16
+ LTEXT "",630,12,271,460,28,SS_NOPREFIX
+ LTEXT "Profile and dictionary actions take effect immediately.",711,12,309,276,12
+ DEFPUSHBUTTON "Apply options",IDOK,309,305,91,19
+ PUSHBUTTON "Close",IDCANCEL,405,305,73,19
+END

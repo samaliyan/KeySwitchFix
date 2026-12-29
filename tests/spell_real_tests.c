@@ -422,7 +422,7 @@ static void evaluate(void) {
        Measured values (4.1.0) are a little better than every limit. */
     static const struct { int level; double fixed[2], wrong[2], corpus[2], dictionary[2]; } limits[] = {
         {KS_SPELL_CONSERVATIVE, {44, 57}, {2.5, 1.5}, {0.6, 1.2}, {0.1, 0.2}},
-        {KS_SPELL_BALANCED,     {60, 79}, {6.0, 3.5}, {1.0, 3.5}, {1.0, 0.5}},
+        {KS_SPELL_BALANCED,     {60, 79}, {1.99, 3.5}, {1.0, 3.5}, {1.0, 0.5}},
         {KS_SPELL_AGGRESSIVE,   {70, 84}, {10.5, 6.0}, {1.5, 7.0}, {2.0, 1.0}},
     };
     static const char *const names[] = {"Persian", "English"};
