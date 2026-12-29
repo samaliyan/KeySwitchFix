@@ -1,6 +1,6 @@
-# Privacy Design
+# Privacy policy
 
-KeySwitchFix is deliberately offline.
+Text processing stays local. Update checks are optional.
 
 ## Data processed
 
@@ -15,6 +15,8 @@ also reads the foreground executable name and keyboard layout to apply
 exclusions and select the correct mapping.
 
 ## The optional update check
+
+[GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to requests sent to GitHub.
 
 Since 4.4 the Correction page has a **Check for updates** switch. It is off
 unless you turn it on. When it is on, the program sends one HTTPS request a

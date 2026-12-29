@@ -22,7 +22,25 @@ KeySwitchFix یک برنامه سبک و کاملاً آفلاین برای وی
 2. فایل `KeySwitchFix-Setup.exe` را دانلود و اجرا کنید.
 3. روی **Install** و پس از پایان نصب روی **Finish** بزنید.
 
-برنامه در حال حاضر امضای دیجیتال تجاری ندارد؛ به همین دلیل ممکن است SmartScreen ویندوز هشدار ناشناس‌بودن ناشر نمایش دهد.
+## Code signing policy
+
+**سیاست امضای کد و وضعیت فعلی** — نسخه‌های منتشرشده تا ۴٫۴٫۰ امضای دیجیتال ندارند. پروژه در حال آماده‌سازی درخواست برای برنامهٔ SignPath Foundation است و هنوز تأییدیه یا گواهی دریافت نکرده است. با SHA-256 می‌توانید تطابق فایل دانلودشده با فایل منتشرشده را بررسی کنید. این بررسی هویت ناشر را تأیید نمی‌کند.
+
+**عبارت زیر فقط برای نسخه‌هایی کاربرد خواهد داشت که در آینده از طریق این برنامه امضا شوند.**
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
+
+| نقش | عضو | مسئولیت |
+| --- | --- | --- |
+| نویسنده و ثبت‌کنندهٔ تغییرات | [@samaliyan](https://github.com/samaliyan) | نگهداری کد و اسکریپت‌های ساخت |
+| بازبین | [@samaliyan](https://github.com/samaliyan) | بازبینی همهٔ مشارکت‌های بیرونی پیش از ادغام، از جمله تغییر در وابستگی‌ها و فرایند ساخت |
+| تأییدکنندهٔ امضا | [@samaliyan](https://github.com/samaliyan) | بررسی کامیت، نتیجهٔ ساخت و آزمون‌ها و سپس تأیید دستی هر درخواست امضا |
+
+همهٔ اعضا باید در GitHub و SignPath از احراز هویت چندمرحله‌ای استفاده کنند. فقط فایل‌های اجرایی خود پروژه که [GitHub Actions](https://github.com/samaliyan/KeySwitchFix/actions/workflows/release.yml) از کد بازبینی‌شده ساخته باشد برای امضا مجازند. نام محصول در برنامه، نصب‌کننده و حذف‌کننده باید `KeySwitchFix` باشد و هر سه باید نسخهٔ یکسان داشته باشند. فایل‌های اجرایی شخص ثالث با گواهی پروژه امضا نمی‌شوند.
+
+[سیاست حریم خصوصی](https://github.com/samaliyan/KeySwitchFix/blob/main/docs/PRIVACY.md) · [گزارش مشکل](https://github.com/samaliyan/KeySwitchFix/issues)
+
+متن روی دستگاه پردازش می‌شود. بررسی اختیاری به‌روزرسانی تنها در صورت فعال‌سازی به GitHub متصل می‌شود. [سیاست حریم خصوصی GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) را ببینید.
 
 ## انتخاب دو زبان
 

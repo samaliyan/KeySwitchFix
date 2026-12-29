@@ -172,7 +172,25 @@ once; the status card names a keyboard that is missing.
 3. Run Setup and select **Install**. Administrator access is not required.
 4. Select **Finish** to close Setup and launch KeySwitchFix.
 
-The executable is currently unsigned, so Microsoft Defender SmartScreen may display an unknown-publisher warning. Review the source and release checksum before choosing **Run anyway**.
+## Code signing policy
+
+**Current status.** Releases through v4.4.0 are unsigned. KeySwitchFix is preparing to apply to the SignPath Foundation program. No approval or certificate has been granted. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
+
+**Planned attribution, applicable only to future releases signed through the program**
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
+
+| Role | Member | Responsibility |
+| --- | --- | --- |
+| Author and committer | [@samaliyan](https://github.com/samaliyan) | Maintain the source and build scripts. |
+| Reviewer | [@samaliyan](https://github.com/samaliyan) | Review every external contribution before merging, including changes to workflows and dependencies. |
+| Signing approver | [@samaliyan](https://github.com/samaliyan) | Check the source revision, build and test results, then manually approve each signing request. |
+
+All team members must use multi-factor authentication on GitHub and SignPath. Only KeySwitchFix binaries built from the reviewed source by [GitHub Actions](https://github.com/samaliyan/KeySwitchFix/actions/workflows/release.yml) are eligible. The application, installer and uninstaller must share the product name `KeySwitchFix` and the same product version. Third-party binaries are excluded from signing.
+
+[Privacy policy](https://github.com/samaliyan/KeySwitchFix/blob/main/docs/PRIVACY.md) · [Report a problem](https://github.com/samaliyan/KeySwitchFix/issues)
+
+Text processing stays local. The optional update check contacts GitHub only when enabled. See the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Use
 

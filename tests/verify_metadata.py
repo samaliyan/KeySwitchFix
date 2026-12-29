@@ -47,9 +47,17 @@ def main() -> None:
 
     for path in ("resources/app.rc", "resources/installer.rc", "resources/uninstaller.rc"):
         require(path, f"FILEVERSION {NUMERIC}")
+        require(path, 'VALUE "ProductName", "KeySwitchFix"')
         require(path, f"PRODUCTVERSION {NUMERIC}")
         require(path, f'VALUE "FileVersion", "{VERSION}"')
         require(path, f'VALUE "ProductVersion", "{VERSION}"')
+
+    for readme in ("README.md", "README_FA.md"):
+        require(readme, "## Code signing policy")
+        require(readme, "SignPath Foundation")
+        require(readme, "/blob/main/docs/PRIVACY.md")
+    require("docs/RELEASE_HEADER.md", "[Code signing policy]")
+    require(".github/workflows/release.yml", "--notes-file docs/RELEASE_HEADER.md")
 
     bloom_shapes = {
         "resources/en.bloom": (1 << 21, 9),
