@@ -11,7 +11,15 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## Version 5.0.0 • Local candidate
+## KeySwitchFix 5.0.0 Stable
+
+Typed `sghl` when you meant `سلام`? KeySwitchFix can repair the word while you type. If you have already typed a whole passage, select it and press **Ctrl + Win + Z**. English and Persian are built in. Choose any two of 16 supported languages for layout correction. Spelling correction covers Persian and English.
+
+**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v5.0.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v5.0.0/KeySwitchFix-5.0.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v5.0.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v5.0.0/SHA256SUMS.txt)
+
+Requires Windows 10 or 11 x64 with both keyboard layouts installed. To upgrade, exit KeySwitchFix from the tray and run Setup over your existing installation. To run without installing, extract the entire ZIP and keep `languages` beside `KeySwitchFix.exe`. Both modes use the same per-user settings. Run one copy at a time.
+
+## What's new in 5.0.0
 
 Open **Writing preferences and profiles** from the tray, or **My words → Manage**.
 New modes start off. Choose **Apply options** to enable them. Profile saves and
@@ -22,7 +30,21 @@ dictionary edits apply immediately.
 - Up to 64 profiles control layout timing, spelling level, language bias and feedback learning by executable name. Exclusions take precedence.
 - Search, rename by double-click, remove a selection or exchange one-word-per-line UTF-8 lists. The personal list stops at 1,024 entries without silently replacing older entries.
 - Ctrl + Win + Z supports automatic or forced direction. Choose Z, Y, J or U. Smart mode preserves known words and technical terms. Ctrl + Win + X optionally applies conservative Persian spacing rules. With preview enabled, F8 sends the paste and Esc cancels within ten seconds. Supported HTML fragments retain markup. Windows RichEdit processes compatible multiline RTF selections, including changes in length. Both input and output are limited to 65,536 UTF-16 units. Complex or slow conversions are cancelled. Unsupported selections are declined. Destination applications may interpret formatting differently.
-- For the self-contained source archive run `pwsh -File ./build-windows.ps1 -UseBundledData` with Python and Zig on Windows. The normal repository build regenerates the data instead.
+- The keyboard and mouse hooks now run on a separate thread. If the engine is busy, typing continues and the app discards stale correction context. A focus change cancels pending selection edits.
+- Balanced Persian spelling is more cautious about short words and ambiguous corrections. On 2,000 generated Persian typos without context, 63% were corrected and 1.9% were changed incorrectly. The test data also informed tuning. Results vary with text and settings.
+
+[Read the full 5.0.0 release notes](docs/RELEASE_5.0.0.md) · [Test report in Persian](docs/V5_FA.md)
+
+## Quick reference
+
+| Action | Shortcut |
+| --- | --- |
+| Convert selected text | Ctrl + Win + Z |
+| Clean up Persian letters, digits and punctuation | Ctrl + Win + X |
+| Accept or dismiss a suggestion | Tab or Esc |
+| Paste or cancel a preview | F8 or Esc |
+| Undo the last correction in the same field | Backspace or Ctrl + Win + Backspace |
+| Pause or resume | Ctrl + Win + K |
 
 ## What it does
 
@@ -41,87 +63,6 @@ between any two of 16 languages you pick on the dashboard (see
 
 Detection is confidence-based: the intended word must exist in the opposite-language dictionary while the text produced by the active layout must not. Proper-prefix guards prevent valid words from being changed while they are still being typed. Unambiguous mistakes are corrected immediately; ambiguous matches are checked after an adaptive typing pause or at Space, Enter, or Tab.
 
-Version 4.4 gives you more control: correct only at the end of a word,
-rules per application (`WINWORD.EXE:spelling`, `Telegram.exe:slow`), a
-tray item that keeps the last changed word for good, a **My words** box on
-the dashboard, `Ctrl + Win + Z` to convert selected text to the other
-layout, English spelling that reads the words around a typo, and an
-optional update check (off by default).
-
-Version 4.3 knows far more words. Names, brands and everyday words that no
-dictionary lists (`github`, `gemini`, `binance`, `zach`, `practise`,
-`دیجیکالا`) are kept exactly as typed instead of being "corrected" or turned
-into the other language: a wide lexicon of 158,000 English and 26,000
-Persian tokens stands behind the dictionaries. Add your own in
-`tools/lexicon/`, or simply press Backspace after a change to keep your
-spelling for good.
-
-Version 4.0 lets you choose the **two languages** you switch between: English,
-Persian, Arabic, Bulgarian, Dutch, French, German, Greek, Hebrew, Italian,
-Polish, Portuguese, Russian, Spanish, Turkish or Ukrainian, in any
-combination (`ghbdtn` → `привет` for English and Russian, `yeitung` →
-`zeitung` for English and German). The languages beyond English and Persian
-come as language packs built from wordfreq; anyone can build a pack for
-another language. It is also the result of a full independent review of the
-whole program. See the [changelog](CHANGELOG.md) and
-[Language packs](docs/LANGUAGE_PACKS.md).
-
-Version 3.2 is a reliability and design release: a new dashboard with four
-pages (Correction, Typing, Memory & words, Statistics) whose settings apply
-instantly, full keyboard navigation, per-monitor DPI scaling that always keeps
-every control on screen, a grey tray icon while paused, and password fields in
-browsers detected through accessibility. It stops corrections after Enter or
-Tab, in remote-desktop windows and in Office autocorrect conflicts, fixes stuck
-modifier keys, and leaves the IT terms and pack words you type alone. In
-snippets, Enter and Tab are now written `{n}` and `{t}` (backslashes are typed
-as they are, so Windows paths work); an existing `snippets.txt` is converted
-automatically. See the [changelog](CHANGELOG.md).
-
-Version 3.1 adds an opt-in **writing memory** that learns the repairs you
-make by hand (`عسیسم` → `عزیزم` after you fix it twice) and the words you
-use most, kept only on your PC, and an **IT & computing vocabulary** of
-1,400 terms (`kubernetes`, `tablespace`, `کانفیگ`, `دیتابیس`). See
-[Writing memory](docs/WRITING_MEMORY.md).
-
-Version 3.0 adds **typing helpers**: Persian digits and punctuation that
-follow the language you are writing, Arabic `ي ك` typed as Persian `ی ک`,
-English sentence capitalisation, snippets with Jalali and Gregorian date
-macros (`tarikh` → `۱۴۰۵/۰۶/۲۱`), a `Ctrl + Win + X` hotkey that cleans up any
-selected text, and usage statistics on the dashboard. It also fixes the
-layout switch in Store/UWP applications and in applications that ignore or
-delay the switch (`staدیشقی` → `standard`). See
-[Typing helpers](docs/TYPING_HELPERS.md).
-
-Version 4.2 reads the words around a typo: a table of Persian word pairs
-from Wikipedia, and the phrases you write yourself, choose the repair that
-fits the sentence, and a word that only the next word settles is repaired
-when that word is finished (`به بزان مادری` → `به زبان مادری`). Persian typos
-in sentences: 68 % fixed word by word, 84 % in context.
-
-Version 4.1 rebuilds spelling correction and measures it: two slips in a word
-(`یغتی` → `یعنی`), a rare word one key from a frequent one (`خرفه` → `حرفه`),
-every inflected dictionary form and colloquial Persian left alone (`نمیدونه`,
-`خونت`), and one Backspace, then typing on, keeps your own spelling for good.
-
-Version 2.9 adds offline spelling correction for both languages: `نسحه` →
-`نسخه`, `teh` → `the`. A noisy-channel model scores every candidate within
-one edit by corpus frequency and by how people actually mistype (transposed
-letters, neighbouring keys, doubled letters, Persian homophones). It runs at
-the word boundary, only for words unknown in both layouts, and one Backspace
-undoes it and remembers the spelling. See [Spelling](docs/SPELLING.md).
-
-Version 2.8 adds a keyboard-hook watchdog, Shift+Space (ZWNJ) awareness for
-words such as `می‌خواهم`, a per-app exclusion shortcut on the tray menu, a
-`Ctrl + Win + K` pause hotkey, and a DPI-aware dashboard.
-
-Version 2.7 combines both dictionary candidates, common/frequent vocabulary,
-sentence position, weighted document language, normalized bilingual frequency,
-typing phase, prefix safety, and continuous current-sentence review. It keeps
-the sentence from its beginning (up to 32 words or 512 characters), reevaluates
-it at each Space, and can use a later word to revise earlier ambiguous text.
-An explicit preference remains available for collisions that cannot be
-inferred from the available keys or context alone.
-
 ## Highlights
 
 - Native Win32 C application with no .NET or external runtime
@@ -129,7 +70,6 @@ inferred from the available keys or context alone.
 - Offline spelling correction for Persian and English with Off / Conservative / Balanced / Aggressive levels
 - Half-space (`می‌پرسیدند`) and missing-space (`in the`, `در خانه`) repair
 - Spelling in context: Persian word pairs from Wikipedia and your own phrases pick the repair that fits the sentence
-- Measured spelling: 4,000 generated typos per language and 5,300 valid words are checked at every build (Balanced: Persian 64 % fixed, English 82 %)
 - Learns your own vocabulary: undo a fix with Backspace and keep typing, and the word is yours across restarts; a word you repair by hand is unlearned as a typo
 - Effective union of 159,852 offline English and Persian spellings
 - 20,000 common and 2,000 frequent entries per language from wordfreq 3.1.1
@@ -148,7 +88,7 @@ inferred from the available keys or context alone.
 - Digits that follow the language (`۱۲۳` in Persian, `123` in English), Persian `؟ ، ؛` after Persian words, Arabic `ي ك` typed as Persian `ی ک`
 - Capitalises English sentences and the lone `i`, without touching code editors
 - Snippets with date and time macros, including the Jalali calendar (`{jdate:long}` → `۲۱ شهریور ۱۴۰۵`)
-- `Ctrl + Win + X` cleans up selected text anywhere (Persian letters, digits, punctuation, when Persian is one of your two languages), and puts your clipboard back
+- `Ctrl + Win + X` cleans up compatible selections (Persian letters, digits, punctuation, when Persian is one of your two languages), and attempts to restore the previous clipboard unless a newer copy has replaced it
 - Statistics: fixes today and all time, keys, active days, time saved, most-corrected words
 - **Exclude this app** from the tray menu and `Ctrl + Win + K` to pause/resume
 - English-only dashboard (settings apply instantly), tray controls and a Statistics page with diagnostics
@@ -187,7 +127,7 @@ once; the status card names a keyboard that is missing.
 
 ## Code signing policy
 
-**Current status.** Releases through v4.4.0 are unsigned. KeySwitchFix is preparing to apply to the SignPath Foundation program. No approval or certificate has been granted. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
+**Current status.** Version 5.0.0 is unsigned. Windows may show an unknown publisher warning. The SignPath Foundation policy below describes a proposed signing process. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
 
 **Planned attribution, applicable only to future releases signed through the program**
 
@@ -208,12 +148,12 @@ Text processing stays local. The optional update check contacts GitHub only when
 ## Use
 
 - KeySwitchFix starts enabled and can start automatically with Windows.
-- Click the tray icon or use the desktop shortcut to open the dashboard. Settings take effect as soon as you change them; there is no Save button.
+- Click the tray icon or use the desktop shortcut to open the dashboard. Dashboard changes apply immediately. In Writing preferences and profiles, use **Apply options**.
 - The tray icon turns grey while correction is paused.
 - Choose your two languages on the **Correction** page (**Languages**).
 - Right-click the tray icon to pause correction, choose **Writing language**, toggle **Fix spelling mistakes**, exclude the app you last typed in, or exit.
 - Press `Ctrl + Win + K` to pause or resume correction from anywhere.
-- Press `Ctrl + Win + X` to clean up the selected text in any application.
+- Press `Ctrl + Win + X` to clean up the selected text in supported text fields.
 - Press `Ctrl + Win + Z` to convert the selected text to the other keyboard layout (`sghl` ↔ `سلام`).
 - Type a snippet shortcut (for example `tarikh`) and press Space to expand it; **Edit snippets…** opens the list.
 - Closing the dashboard hides it to the tray; choosing **Exit** stops the program.
@@ -228,7 +168,9 @@ If correction does not occur, open the dashboard and confirm:
 
 ## Privacy and security
 
-KeySwitchFix processes only the current word and the current sentence in
+Selection commands use the Windows clipboard. Copied text can appear in clipboard history. Avoid using these commands on sensitive data. If a password field is not identified by the target application, pause correction before typing.
+
+During automatic correction, KeySwitchFix tracks the current word and sentence in
 memory, bounded to 32 words or 512 characters. That history is discarded on
 caret movement, mouse clicks, window changes, sentence termination, or
 unsupported punctuation. Text processing is local. The optional update check connects to GitHub through WinHTTP.
@@ -257,10 +199,11 @@ ZIG=/tmp/keyswitchfix-zig/node_modules/@oven/zig-linux-x64/zig ./build-native.sh
 Required tools: Bash, GCC, Python 3 with `wordfreq==3.1.1` (for the spelling rank tables and the language packs), npm, and `zip` and `unzip` for release packaging. wordfreq is needed to generate the rank tables once; after that, a build without wordfreq skips the language packs (English and Persian only).
 
 On Windows, `build-windows.ps1` performs the same steps natively (Python 3 and a
-Zig 0.12+ zip extracted to `C:\zig` are the only requirements):
+Zig installed in `C:\zig`, with wordfreq for data generation):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
+python -m pip install wordfreq==3.1.1
+pwsh -File ./build-windows.ps1 -RequirePacks
 ```
 
 The build performs:

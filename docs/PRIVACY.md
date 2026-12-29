@@ -64,4 +64,4 @@ Standard Win32 password edits, password fields that report the protected state t
 
 ## Verifiability
 
-The application imports WinHTTP for the optional release check. Release builds and their SHA-256 checksums are produced by the public GitHub Actions workflow.
+The application imports WinHTTP for the optional release check. GitHub Actions runs independent build checks. The v5.0.0 Windows binaries were built and tested locally. The release includes SHA-256 checksums.

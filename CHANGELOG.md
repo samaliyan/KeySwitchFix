@@ -1,4 +1,4 @@
-## [5.0.0] — Unreleased
+## [5.0.0] — Stable
 
 - Preserve the selection when shortcut keys are released during hotkey dispatch. Cancel on focus changes or new input.
 
