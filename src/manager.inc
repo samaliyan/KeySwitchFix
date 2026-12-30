@@ -41,7 +41,7 @@ static INT_PTR CALLBACK manager_proc(HWND w,UINT m,WPARAM p,LPARAM l) {
         }
         unsigned enabled=mask&multi_detect(0);
         if(mask && !(enabled&(enabled-1))){
-            MessageBoxW(w,L"Select at least two available Windows keyboards, or clear all to restore the previous pair or default.",t[3],MB_ICONWARNING);return TRUE;
+            MessageBoxW(w,TR(L"Select at least two available Windows keyboards, or clear all to restore the previous pair or default."),t[3],MB_ICONWARNING);return TRUE;
         }
         CreateDirectoryW(g_data_directory,NULL);ks_ensure_unicode_ini(multi_path);
         swprintf(value,32,L"%u",mask);
@@ -51,7 +51,7 @@ static INT_PTR CALLBACK manager_proc(HWND w,UINT m,WPARAM p,LPARAM l) {
            WritePrivateProfileStringW(L"Manager",L"Spell",IsDlgButtonChecked(w,858)==BST_CHECKED?L"1":L"0",multi_path);
         multi_load();
         if(!ok || (mask && (multi_for(app)!=mask || (enabled&available)!=enabled))){
-            MessageBoxW(w,L"Check settings folder and language packs.",t[1],MB_ICONWARNING);return TRUE;
+            MessageBoxW(w,TR(L"Check settings folder and language packs."),t[1],MB_ICONWARNING);return TRUE;
         }
         EndDialog(w,1);return TRUE;
     }}

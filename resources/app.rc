@@ -20,6 +20,7 @@ IDR_EN_WIDE_BLOOM RCDATA "en-wide.bloom"
 IDR_FA_WIDE_BLOOM RCDATA "fa-wide.bloom"
 IDR_EN_WIDE_PREFIX RCDATA "en-wide-prefix.bloom"
 IDR_FA_WIDE_PREFIX RCDATA "fa-wide-prefix.bloom"
+221 RCDATA "lexicon.bin"
 IDR_EN_PAIRS RCDATA "en-pairs.bin"
 
 1 VERSIONINFO
@@ -36,7 +37,7 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "KeySwitchFix"
-      VALUE "FileDescription", "Automatic keyboard layout repair for any two languages"
+      VALUE "FileDescription", "Automatic keyboard layout repair for multiple languages"
       VALUE "FileVersion", "6.0.0"
       VALUE "InternalName", "KeySwitchFix"
       VALUE "LegalCopyright", "Copyright (c) 2026"

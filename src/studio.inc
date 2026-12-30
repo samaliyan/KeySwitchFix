@@ -50,7 +50,7 @@ static void studio_load(void) {
 
 static void studio_combo(HWND w,int id,const wchar_t *items,int choice) {
     while (*items) {
-        SendDlgItemMessageW(w,id,CB_ADDSTRING,0,(LPARAM)items);
+        SendDlgItemMessageW(w,id,CB_ADDSTRING,0,(LPARAM)TR(items));
         items+=wcslen(items)+1;
     }
     SendDlgItemMessageW(w,id,CB_SETCURSEL,choice,0);
@@ -75,15 +75,15 @@ static void profile_action(HWND w,int remove) {
     int i,old=profile_count;
     GetDlgItemTextW(w,610,name,128);
     if (wcslen(name)<5 || _wcsicmp(name+wcslen(name)-4,L".exe") || wcspbrk(name,L"/\\:\r\n")) {
-        SetDlgItemTextW(w,630,L"Use an application file name ending in .exe.");return;
+        SetDlgItemTextW(w,630,TR(L"Use an application file name ending in .exe."));return;
     }
     memcpy(backup,profiles,sizeof(backup));
     for (i=0;i<profile_count;++i) if (!_wcsicmp(name,profiles[i].app)) break;
     if (remove) {
-        if (i==profile_count) {SetDlgItemTextW(w,630,L"No matching profile.");return;}
+        if (i==profile_count) {SetDlgItemTextW(w,630,TR(L"No matching profile."));return;}
         profiles[i]=profiles[--profile_count];
     } else {
-        if (i==64) {SetDlgItemTextW(w,630,L"64 profiles already saved.");return;}
+        if (i==64) {SetDlgItemTextW(w,630,TR(L"64 profiles already saved."));return;}
         if (i==profile_count) ++profile_count;
         wcscpy(profiles[i].app,name);
         profiles[i].layout=(int)SendDlgItemMessageW(w,611,CB_GETCURSEL,0,0);
@@ -93,11 +93,11 @@ static void profile_action(HWND w,int remove) {
     }
     if (!studio_save()) {
         memcpy(profiles,backup,sizeof(backup));profile_count=old;
-        SetDlgItemTextW(w,630,L"Profile write failed. Previous rules restored.");return;
+        SetDlgItemTextW(w,630,TR(L"Profile write failed. Previous rules restored."));return;
     }
     ++g_settings_generation;
     studio_profiles(w,name);studio_select(w,name);
-    SetDlgItemTextW(w,630,remove?L"Profile deleted.":L"Profile saved.");
+    SetDlgItemTextW(w,630,remove?TR(L"Profile deleted."):TR(L"Profile saved."));
 }
 
 static int choose_word_file(HWND w,wchar_t *path,int save) {
@@ -130,7 +130,7 @@ static void word_action(HWND w,int id) {
     wchar_t path[MAX_PATH]={0},word[KS_MAX_WORD+1],*imported=NULL;
     int ok=1;
     if (!g_settings.personal_dictionary || dictionary_overflow) {
-        SetDlgItemTextW(w,630,L"Enable Remember undone words and check the dictionary size first.");return;
+        SetDlgItemTextW(w,630,TR(L"Enable Remember undone words and check the dictionary size first."));return;
     }
     if (id==625 || id==626) {
         if (!choose_word_file(w,path,id==626)) return;
@@ -141,10 +141,10 @@ static void word_action(HWND w,int id) {
                 wcscpy(p,g_personal_vocabulary.entries[i].text);p+=wcslen(p);*p++=L'\r';*p++=L'\n';
             }
             *p=0;
-            SetDlgItemTextW(w,630,write_text_file(path,out)?L"Export complete.":L"Export failed.");return;
+            SetDlgItemTextW(w,630,write_text_file(path,out)?TR(L"Export complete."):TR(L"Export failed."));return;
         }
         imported=read_text_file(path,NULL);
-        if (!imported) {SetDlgItemTextW(w,630,L"Cannot read the selected file.");return;}
+        if (!imported) {SetDlgItemTextW(w,630,TR(L"Cannot read the selected file."));return;}
     }
     before=g_personal_vocabulary;
     if (id==625) {
@@ -170,7 +170,7 @@ static void word_action(HWND w,int id) {
     }
     if (!ok || !save_personal_dictionary()) {
         g_personal_vocabulary=before;
-        SetDlgItemTextW(w,630,L"No changes saved. Check selection, file access and limits (1,024 entries, 32 characters each). Double-click to rename.");
+        SetDlgItemTextW(w,630,TR(L"No changes saved. Check selection, file access and limits (1,024 entries, 32 characters each). Double-click to rename."));
         return;
     }
     for (int i=0;i<before.count;++i)
@@ -178,13 +178,21 @@ static void word_action(HWND w,int id) {
             clear_word_exceptions(before.entries[i].text);
     rename_from[0]=0;
     SetDlgItemTextW(w,620,L"");studio_words(w);
-    SetDlgItemTextW(w,630,L"Dictionary saved. Double-click a word to rename it.");
+    SetDlgItemTextW(w,630,TR(L"Dictionary saved. Double-click a word to rename it."));
 }
 
 static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     int id=LOWORD(wp),code=HIWORD(wp);
     (void)lp;
     if (msg==WM_INITDIALOG) {
+#ifndef KS_WIN32SIM
+        if(locales[ui_index].rtl)SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)|WS_EX_LAYOUTRTL);
+        wchar_t caption[256];
+        GetWindowTextW(w,caption,256);SetWindowTextW(w,TR(caption));
+        for(HWND child=GetWindow(w,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)){
+            if(GetWindowTextW(child,caption,256))SetWindowTextW(child,TR(caption));
+        }
+#endif
         CheckDlgButton(w,632,persist_feedback);
         rename_from[0]=0;
         for (int i=0;i<7;++i) CheckDlgButton(w,option_ids[i],*options[i]);
@@ -198,7 +206,7 @@ static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         SendDlgItemMessageW(w,620,EM_SETLIMITTEXT,KS_MAX_WORD,0);
         studio_words(w);
         SetDlgItemTextW(w,630,diagnostics_mode && *why_last?why_last:
-                         L"Double-click a word to rename it. Ctrl or Shift selects multiple entries.");
+                         TR(L"Double-click a word to rename it. Ctrl or Shift selects multiple entries."));
         return TRUE;
     }
     if (msg==WM_CLOSE) {EndDialog(w,0);return TRUE;}
@@ -214,7 +222,7 @@ static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if (!RegisterHotKey(g_window,ID_HOTKEY_CONVERT,MOD_CONTROL|MOD_WIN|MOD_NOREPEAT,convert_key())) {
                 convert_choice=old_key;
                 g_convert_hotkey_registered=RegisterHotKey(g_window,ID_HOTKEY_CONVERT,MOD_CONTROL|MOD_WIN|MOD_NOREPEAT,convert_key());
-                SetDlgItemTextW(w,630,L"Shortcut unavailable. Choose a different key.");return TRUE;
+                SetDlgItemTextW(w,630,TR(L"Shortcut unavailable. Choose a different key."));return TRUE;
             }
             g_convert_hotkey_registered=1;
         }
@@ -230,7 +238,7 @@ static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 convert_choice=old_key;
                 g_convert_hotkey_registered=RegisterHotKey(g_window,ID_HOTKEY_CONVERT,MOD_CONTROL|MOD_WIN|MOD_NOREPEAT,convert_key());
             }
-            selection_direction=dir;SetDlgItemTextW(w,630,L"Options could not be saved.");return TRUE;
+            selection_direction=dir;SetDlgItemTextW(w,630,TR(L"Options could not be saved."));return TRUE;
         }
         if (!adaptive_mode) memset(&adaptive,0,sizeof(adaptive));
         if (previous_persist!=persist_feedback) {feedback_dirty=1;flush_feedback();}
@@ -240,7 +248,7 @@ static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         EndDialog(w,1);
     } else if (id==605) {
         memset(&adaptive,0,sizeof(adaptive));feedback_dirty=1;flush_feedback();
-        SetDlgItemTextW(w,630,feedback_dirty?L"Clear failed on disk.":L"Decisions cleared.");
+        SetDlgItemTextW(w,630,feedback_dirty?TR(L"Clear failed on disk."):TR(L"Decisions cleared."));
     } else if (id==610 && code==CBN_SELCHANGE) {
         wchar_t name[128];
         LRESULT ix=SendDlgItemMessageW(w,610,CB_GETCURSEL,0,0);

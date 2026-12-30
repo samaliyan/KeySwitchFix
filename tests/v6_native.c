@@ -1,7 +1,25 @@
 /* Isolated native layout test. Requires an idle interactive Windows desktop. */
+#include <windows.h>
+/* Capture generated input inside our isolated control only. */
+static HWND sandbox_editor;
+static UINT replay(UINT count,LPINPUT events,int size){
+    if(!sandbox_editor || GetForegroundWindow()!=sandbox_editor || size!=sizeof(INPUT))return 0;
+    for(UINT i=0;i<count;i++){
+        KEYBDINPUT *k=&events[i].ki;
+        if(k->dwFlags&KEYEVENTF_KEYUP)continue;
+        SendMessageW(sandbox_editor,WM_CHAR,k->dwFlags&KEYEVENTF_UNICODE?k->wScan:k->wVk,1);
+    }
+    return count;
+}
+/* Only the test target doubles as a foreign editor. Production intentionally
+   ignores its own windows. Keep this identity override local to the harness. */
+static DWORD harness_pid(void){return sandbox_editor?0:GetCurrentProcessId();}
+#define GetCurrentProcessId() harness_pid()
+#define SendInput replay
 #define WinMain app_entry
 #include "../src/app.c"
 #undef WinMain
+#undef GetCurrentProcessId
 static const wchar_t *samples[]={
  L"hello world people",L"سلام مردم ایران",L"العالم كتاب الناس",L"привет работа время",
  L"merhaba dünya insanlar",L"hallo menschen arbeit",L"bonjour monde travail",L"hola mundo trabajo",
@@ -18,8 +36,78 @@ static int spell_test(int id,const wchar_t *input,wchar_t *out){
         &g_spelling_ignore,&result) || !result.should_correct)return 0;
     wcscpy(out,result.replacement);return 1;
 }
+#include <psapi.h>
+static void snapshot(DWORD elapsed,unsigned runs){
+    PROCESS_MEMORY_COUNTERS_EX pm={0};FILETIME start,end,kernel,user;
+    GetProcessTimes(GetCurrentProcess(),&start,&end,&kernel,&user);
+    ULARGE_INTEGER k,u;memcpy(&k,&kernel,8);memcpy(&u,&user,8);
+    if(GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS *)&pm,sizeof(pm)))
+        printf("PERF elapsed_ms=%lu runs=%u private_kib=%llu working_kib=%llu cpu_ms=%llu\n",elapsed,runs,
+            (unsigned long long)pm.PrivateUsage/1024,(unsigned long long)pm.WorkingSetSize/1024,
+            (unsigned long long)(k.QuadPart+u.QuadPart)/10000);
+    fflush(stdout);
+}
+static int benchmark(void){
+    FILE *f=fopen("dist/v6-corpus.tsv","rb");if(!f)return 1;
+    char line[256];
+    int tally[LANG_COUNT][10]={0};
+    active_languages=available;
+    while(fgets(line,sizeof(line),f)){
+        wchar_t word[40],bad[40],alt[40],wrong[40];
+        char *a=strchr(line,'\t'),*b=a?strchr(a+1,'\t'):NULL;
+        int i=atoi(line);
+        if(!a || !b || i<0 || i>=LANG_COUNT)return 1;
+        *b++=0;b[strcspn(b,"\r\n")]=0;
+        if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,a+1,-1,word,40) ||
+           !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,b,-1,bad,40))return 1;
+        /* Compare canonical Greek text while also testing raw casefolded input. */
+        if(i==13 && word[wcslen(word)-1]==0x03c3){
+            if(!multi_rank(i,word))return 1;
+            word[wcslen(word)-1]=0x03c2;
+            if(bad[wcslen(bad)-1]==0x03c3)bad[wcslen(bad)-1]=0x03c2;
+        }
+        int *t=tally[i];t[0]++;
+        t[1]+=multi_rank(i,word)>0;
+        t[2]+=spell_test(i,word,alt);
+        if(wcscmp(bad,word)){
+            t[3]++;
+            if(spell_test(i,bad,alt))t[wcscmp(alt,word)?5:4]++;
+        }
+        int src=i==3?0:3,rank;
+        if(multi_read(i,src,word,wrong)){
+            t[6]++;
+            if(multi_best(src,wrong,alt,&rank)>=0 && rank>=2)t[wcscmp(alt,word)?8:7]++;
+        }
+        if(multi_best(i,word,alt,&rank)>=0 && rank>=2)t[9]++;
+    }
+    fclose(f);
+    for(int i=0;i<LANG_COUNT;i++){
+        int *t=tally[i];
+        if(t[0]!=1000)return 1;
+        printf("CORPUS %ls count=%d known=%d spellFP=%d mutated=%d fixed=%d wrongFix=%d mapped=%d restored=%d wrongLayout=%d layoutFP=%d\n",
+            locales[i].code,t[0],t[1],t[2],t[3],t[4],t[5],t[6],t[7],t[8],t[9]);
+    }
+    DWORD start=GetTickCount(),last=start;unsigned runs=0;
+    snapshot(0,0);
+    while(GetTickCount()-start<180000){
+        for(int i=0;i<LANG_COUNT;i++){
+            wchar_t word[64],out[64],wrong[64];int rank;
+            wcscpy(word,samples[i]);*wcschr(word,L' ')=0;
+            int src=i==3?0:3;
+            if(multi_read(i,src,word,wrong))multi_best(src,wrong,out,&rank);
+            wchar_t tmp=word[2];word[2]=word[1];word[1]=tmp;
+            spell_test(i,word,out);
+            runs++;
+        }
+        if(GetTickCount()-last>=30000){last=GetTickCount();snapshot(last-start,runs);}
+        Sleep(15);
+    }
+    snapshot(GetTickCount()-start,runs);
+    return 0;
+}
 int main(int argc,char **argv){
     if(argc!=2 || strcmp(argv[1],"--allow-desktop"))return 2;
+    DisableProcessWindowsGhosting();
     g_instance=GetModuleHandleW(NULL);
     if (!load_bloom_resource(IDR_EN_BLOOM, &g_english_bloom) ||
         !load_bloom_resource(IDR_FA_BLOOM, &g_persian_bloom) ||
@@ -77,12 +165,13 @@ int main(int argc,char **argv){
             valid+=!spell_test(i,word,out);
             wcscpy(bad,word);bad[1]=word[2];bad[2]=word[1];
             if(spell_test(i,bad,out) && !wcscmp(word,out))spell++;
+            else printf("MISS spelling %ls index=%d existing=%d\n",locales[i].code,known,multi_rank(i,bad));
             int src=i==3?0:3,rank=0;
             active_languages=available;
             if(multi_read(i,src,word,bad) && multi_best(src,bad,alt,&rank)==i &&
                rank>=2 && !wcscmp(word,alt)){
                 converted++;
-            }
+            }else printf("MISS layout %ls index=%d\n",locales[i].code,known);
         }
         SetWindowTextW(editor,L"");
         for(int sc=16;sc<=25;sc++)if(r->keys[sc]){
@@ -95,6 +184,8 @@ int main(int argc,char **argv){
     }
 
     for(int i=0;i<LANG_COUNT;i++){
+        MSG event;
+        while(PeekMessageW(&event,NULL,0,0,PM_REMOVE)){TranslateMessage(&event);DispatchMessageW(&event);}
         ui_index=i;
         HWND dialog=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(850),NULL,manager_proc,0);
         wchar_t title[128];
@@ -107,6 +198,11 @@ int main(int argc,char **argv){
             SendDlgItemMessageW(dialog,852,LB_GETSELCOUNT,0,0)==30;
         if(!ok){printf("FAIL dialog %ls\n",locales[i].code);fail++;}
         DestroyWindow(dialog);
+        HWND studio=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(580),NULL,studio_proc,0);
+        if(!studio){fail++;continue;}
+        GetDlgItemTextW(studio,622,title,128);
+        if(wcscmp(title,TR(L"Add")) || SendDlgItemMessageW(studio,612,CB_GETCOUNT,0,0)!=5)fail++;
+        DestroyWindow(studio);
     }
     printf("Cumulative failures after 30 UI checks: %d\n",fail);
     ks_ensure_unicode_ini(multi_path);
@@ -116,25 +212,62 @@ int main(int argc,char **argv){
     int profile_ok=multi_for(L"TEST.exe")==3 && multi_for(L"rest.exe")==0x3fffffff && available==0x3fffffff;
     if(!profile_ok)fail++;
     printf("%s profile override and global fallback\n",profile_ok?"PASS":"FAIL");
-    int bound=0;
+    int bound=0,passed=0;
+    DestroyWindow(editor);
+    editor=CreateWindowExW(0,L"EDIT",L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE|ES_AUTOHSCROLL,
+        80,80,580,105,NULL,NULL,g_instance,NULL);
+    if(!editor)return 2;
+    SetWindowTextW(editor,L"KeySwitchFix input verification");
+    sandbox_editor=editor;
+    g_settings.enabled=1;
+    ShowWindow(editor,SW_SHOW);SetForegroundWindow(editor);SetFocus(editor);
+    for(int n=0;n<200 && GetForegroundWindow()!=editor;n++){
+        MSG msg;
+        while(PeekMessageW(&msg,NULL,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+        Sleep(50);
+    }
     for(int i=0;i<LANG_COUNT;i++){
+        MSG event;
+        while(PeekMessageW(&event,NULL,0,0,PM_REMOVE)){TranslateMessage(&event);DispatchMessageW(&event);}
         HKL h=inventory[i].layout;
         if(!h)continue;
         ActivateKeyboardLayout(h,0);
         KS_SLOT slot=foreground_language(editor);
         if(slot_valid(slot) && locale_code(g_slots[slot].code)==i)bound++;
+        engine_reset_for_focus();
+        wchar_t expected[32]={0},seen[64];
+        int n=0;
+        SetWindowTextW(editor,L"");
+        for(int sc=16;sc<=25 && GetForegroundWindow()==editor;sc++){
+            wchar_t c=inventory[i].keys[sc];
+            if(!ks_is_letter(c))continue;
+            KBDLLHOOKSTRUCT k={0};k.vkCode=MapVirtualKeyExW(sc,MAPVK_VSC_TO_VK_EX,h);
+            k.scanCode=sc;k.time=GetTickCount();expected[n++]=c;
+            if(!keyboard_hook_body(0,WM_KEYDOWN,(LPARAM)&k))SendMessageW(editor,WM_CHAR,c,1);
+            keyboard_hook_body(0,WM_KEYUP,(LPARAM)&k);
+        }
+        GetWindowTextW(editor,seen,64);
+        int good=n>=5 && !wcscmp(expected,seen) && GetForegroundWindow()==editor && g_word_count>0;
+        printf("KEYPATH %ls chars=%d buffered=%d %s\n",locales[i].code,n,g_word_count,good?"PASS":"FAIL");
+        if(!good)printf("DIAG length=%d fg=%d same=%d\n",(int)wcslen(seen),GetForegroundWindow()==editor,!wcscmp(expected,seen));
+        passed+=good;
     }
     printf("Live foreground source matches %d/30\n",bound);
-    if(bound!=30)fail++;
-    DeleteFileW(multi_path);multi_load();
-    if(borrowed || configured || available || wcscmp(g_slots[1].code,L"en") || wcscmp(g_slots[2].code,L"fa"))fail++;
-    RemoveDirectoryW(g_data_directory);
+    if(bound!=30 || passed!=30)fail++;
+    sandbox_editor=NULL;
     ActivateKeyboardLayout(initial,0);
-    for(int i=added_n-1;i>=0;i--)UnloadKeyboardLayout(added[i]);
-    DestroyWindow(editor);multi_drop();release_language_pair();
+    for(int j=added_n-1;j>=0;j--)UnloadKeyboardLayout(added[j]);
+    DestroyWindow(editor);
     HKL after[128];int n=GetKeyboardLayoutList(128,after);
     printf("Layouts before=%d after=%d\n",count,n);
     for(int i=0;i<count;i++){int found=0;for(int j=0;j<n;j++)found|=after[j]==prior[i];if(!found)fail++;}
+    if(n!=count)fail++;
+    puts("DESKTOP RELEASED");fflush(stdout);
+    if(getenv("KSF_BENCH"))fail+=benchmark();
+    DeleteFileW(multi_path);multi_load();
+    if(borrowed || configured || available || wcscmp(g_slots[1].code,L"en") || wcscmp(g_slots[2].code,L"fa"))fail++;
+    RemoveDirectoryW(g_data_directory);
+    multi_drop();release_language_pair();
     printf("Total failures %d\n",fail);
     return fail || n!=count;
 }

@@ -7,6 +7,9 @@ static HKEY isolated;
 static HKEY user_root(void) { return HKEY_CURRENT_USER; }
 #undef HKEY_CURRENT_USER
 #define HKEY_CURRENT_USER isolated
+static WORD test_locale;
+static WORD test_ui_language(void){return test_locale;}
+#define GetUserDefaultUILanguage test_ui_language
 #define WinMain setup_entry
 #include "../src/installer.c"
 #undef WinMain
@@ -26,6 +29,21 @@ static int exercise(void) {
     swprintf(g_desktop_shortcut,MAX_PATH,L"%ls\\test-desktop.lnk",root);
     swprintf(g_start_menu_shortcut,MAX_PATH,L"%ls\\test-menu.lnk",root);
     g_instance=GetModuleHandleW(NULL);g_silent_install=1;
+    if(!GetEnvironmentVariableW(L"KSF_HOTKEY_TEST",NULL,0)){
+        for(int i=0;i<LANG_COUNT;i++){
+            test_locale=locales[i].id;
+            HWND dlg=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(IDD_INSTALLER),NULL,installer_dialog_proc,0);
+            wchar_t caption[128];
+            CHECK(dlg && setup_language()==i);
+            GetDlgItemTextW(dlg,IDC_INSTALL,caption,128);
+            CHECK(!wcscmp(caption,locales[i].label[9]));
+            CHECK(!!(GetWindowLongPtrW(dlg,GWL_EXSTYLE)&WS_EX_LAYOUTRTL)==locales[i].rtl);
+            CHECK(*SETUP_LABEL(22,L"") && *SETUP_LABEL(23,L""));
+            DestroyWindow(dlg);
+        }
+        puts("PASS 30 Setup dialog languages, direction and uninstall prompts");
+    }
+    test_locale=0x0409;
     CHECK(perform_install(NULL,0));
     CHECK(g_shortcuts_created && !*g_install_problems);
     swprintf(pack,MAX_PATH,L"%ls\\de.kslang",g_languages_directory);

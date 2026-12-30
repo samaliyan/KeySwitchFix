@@ -20,8 +20,11 @@ static int setup_language(void) {
     for(int i=0;i<LANG_COUNT;i++)if(PRIMARYLANGID(id)==PRIMARYLANGID(locales[i].id))return i;
     return 0;
 }
+#include "ui_strings.h"
+#define TR(s) translated_ui((s),setup_language())
 #define SETUP_LABEL(i,fallback) locales[setup_language()].label[i]
 #else
+#define TR(s) (s)
 #define SETUP_LABEL(i,fallback) fallback
 #endif
 #define APP_NAME L"KeySwitchFix"
@@ -366,7 +369,7 @@ static int create_shortcut(const wchar_t *shortcut_path) {
     if (SUCCEEDED(result)) result = IShellLinkW_SetArguments(link, L"--show");
     if (SUCCEEDED(result)) result = IShellLinkW_SetWorkingDirectory(link, g_install_directory);
     if (SUCCEEDED(result)) result = IShellLinkW_SetDescription(link,
-                                                               L"Open KeySwitchFix");
+                                                               TR(L"Open KeySwitchFix"));
     if (SUCCEEDED(result)) result = IShellLinkW_SetIconLocation(link, g_app_path, 0);
     if (SUCCEEDED(result))
         result = IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&persist);
@@ -509,8 +512,8 @@ static int perform_install(HWND dialog, int startup) {
     g_install_problems[0] = 0;
     if (!g_paths_ok) {
         install_message(dialog,
-                    L"The installation folder path is too long for Windows. KeySwitchFix cannot be installed "
-                    L"for this user name.", L"KeySwitchFix Setup", MB_OK | MB_ICONERROR);
+                    TR(L"The installation folder path is too long for Windows. KeySwitchFix cannot be installed "
+                    L"for this user name."), TR(L"KeySwitchFix Setup"), MB_OK | MB_ICONERROR);
         return 0;
     }
     ensure_directories();
@@ -521,48 +524,48 @@ static int perform_install(HWND dialog, int startup) {
         discard_staged_files(targets, 2);
         restart_previous_copy();
         install_message(dialog,
-                    L"The program files could not be written (disk full, or blocked by security software). "
-                    L"Nothing was changed.", L"KeySwitchFix Setup", MB_OK | MB_ICONERROR);
+                    TR(L"The program files could not be written (disk full, or blocked by security software). "
+                    L"Nothing was changed."), TR(L"KeySwitchFix Setup"), MB_OK | MB_ICONERROR);
         return 0;
     }
     if (!commit_staged_files(targets, 2)) {
         restart_previous_copy();
         install_message(dialog,
-                    L"The program files could not be replaced (a file is in use). The previous version was "
-                    L"kept. Close KeySwitchFix and try again.", L"KeySwitchFix Setup", MB_OK | MB_ICONERROR);
+                    TR(L"The program files could not be replaced (a file is in use). The previous version was "
+                    L"kept. Close KeySwitchFix and try again."), TR(L"KeySwitchFix Setup"), MB_OK | MB_ICONERROR);
         return 0;
     }
-    if (!install_language_packs()) note_problem(L"language packs");
-    if (!write_initial_settings(startup)) note_problem(L"settings");
-    if (!update_startup(startup)) note_problem(L"start with Windows");
-    if (!register_uninstaller()) note_problem(L"Installed apps entry");
+    if (!install_language_packs()) note_problem(TR(L"language packs"));
+    if (!write_initial_settings(startup)) note_problem(TR(L"settings"));
+    if (!update_startup(startup)) note_problem(TR(L"start with Windows"));
+    if (!register_uninstaller()) note_problem(TR(L"Installed apps entry"));
     desktop_created = create_shortcut(g_desktop_shortcut);
     start_menu_created = create_shortcut(g_start_menu_shortcut);
     g_shortcuts_created = desktop_created && start_menu_created;
-    if (!g_shortcuts_created) note_problem(L"shortcuts");
+    if (!g_shortcuts_created) note_problem(TR(L"shortcuts"));
     return 1;
 }
 
 static void show_install_complete(HWND dialog) {
     wchar_t result_text[448];
     g_install_complete = 1;
-    SetWindowTextW(dialog, L"KeySwitchFix Setup — Installation complete");
-    SetDlgItemTextW(dialog, IDC_INSTALL_TITLE, L"Installation complete");
+    SetWindowTextW(dialog, TR(L"KeySwitchFix Setup — Installation complete"));
+    SetDlgItemTextW(dialog, IDC_INSTALL_TITLE, TR(L"Installation complete"));
     if (!g_install_problems[0])
         swprintf(result_text, sizeof(result_text) / sizeof(result_text[0]),
-                 L"KeySwitchFix %ls was installed successfully. Desktop and Start Menu shortcuts are ready.",
+                 TR(L"KeySwitchFix %ls was installed successfully. Desktop and Start Menu shortcuts are ready."),
                  APP_VERSION);
     else
         swprintf(result_text, sizeof(result_text) / sizeof(result_text[0]),
-                 L"KeySwitchFix %ls was installed, but Windows refused some parts: %ls.",
+                 TR(L"KeySwitchFix %ls was installed, but Windows refused some parts: %ls."),
                  APP_VERSION, g_install_problems);
     SetDlgItemTextW(dialog, IDC_INSTALL_TEXT, result_text);
     SetDlgItemTextW(dialog, IDC_STARTUP, SETUP_LABEL(21,L"Launch KeySwitchFix now"));
     SendDlgItemMessageW(dialog, IDC_STARTUP, BM_SETCHECK, BST_CHECKED, 0);
     SetDlgItemTextW(dialog, IDC_INSTALL_NOTE,
                     g_was_running
-                        ? L"The running copy was closed for the update. Click Finish to start the new version."
-                        : L"Click Finish to close Setup. The application will open afterwards.");
+                        ? TR(L"The running copy was closed for the update. Click Finish to start the new version.")
+                        : TR(L"Click Finish to close Setup. The application will open afterwards."));
 #ifndef KS_WIN32SIM
     if(setup_language()){
         SetWindowTextW(dialog,L"KeySwitchFix " APP_VERSION);
@@ -622,7 +625,7 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
                 }
                 int startup = SendDlgItemMessageW(dialog, IDC_STARTUP, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 EnableWindow(GetDlgItem(dialog, IDC_INSTALL), FALSE);
-                SetDlgItemTextW(dialog, IDC_INSTALL, L"Installing...");
+                SetDlgItemTextW(dialog, IDC_INSTALL, TR(L"Installing..."));
                 if (perform_install(dialog, startup)) show_install_complete(dialog);
                 else {
                     SetDlgItemTextW(dialog, IDC_INSTALL, SETUP_LABEL(9,L"Install"));
@@ -767,10 +770,10 @@ static int perform_uninstall(int silent, int purge) {
 #ifndef KS_WIN32SIM
                                       setup_language()?SETUP_LABEL(23,L""):
 #endif
-                                      L"Also remove your settings and everything KeySwitchFix learned "
+                                      TR(L"Also remove your settings and everything KeySwitchFix learned "
                                       L"(personal dictionary, snippets, writing memory, statistics and the "
                                       L"language packs you added)?\n\n"
-                                      L"Choose No to keep them for a later reinstall.",
+                                      L"Choose No to keep them for a later reinstall."),
                                       SETUP_LABEL(17,L"Uninstall KeySwitchFix"),
                                       MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
     }
@@ -781,8 +784,8 @@ static int perform_uninstall(int silent, int purge) {
         } else {
             if (!silent)
                 MessageBoxW(NULL,
-                            L"KeySwitchFix could not be removed. Close the application and try again.",
-                            L"Uninstall failed", MB_OK | MB_ICONERROR);
+                            TR(L"KeySwitchFix could not be removed. Close the application and try again."),
+                            TR(L"Uninstall failed"), MB_OK | MB_ICONERROR);
             return 0;
         }
     }
@@ -807,8 +810,8 @@ static int perform_uninstall(int silent, int purge) {
     if (!silent) {
         MessageBoxW(NULL,
                     pending_restart
-                        ? L"KeySwitchFix will be completely removed the next time you sign in to Windows."
-                        : L"KeySwitchFix was removed successfully.",
+                        ? TR(L"KeySwitchFix will be completely removed the next time you sign in to Windows.")
+                        : TR(L"KeySwitchFix was removed successfully."),
                     SETUP_LABEL(17,L"Uninstall complete"), MB_OK | MB_ICONINFORMATION);
     }
     if (current_module_is_installed_uninstaller()) {

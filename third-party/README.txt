@@ -54,3 +54,10 @@ https://dumps.wikimedia.org/kawiki/latest/kawiki-latest-all-titles-in-ns0.gz
 https://dumps.wikimedia.org/hywiki/latest/hywiki-latest-all-titles-in-ns0.gz
 Titles were split into words, normalized, filtered and ranked.
 These lists may overrepresent names and geography.
+
+The multilingual edit-distance index (resources/lexicon.bin) contains
+normalized words, ranks and deletion signatures derived from the above
+wordfreq, FrequencyWords and Wikipedia sources. This resource is also
+distributed under CC BY-SA 4.0. See tools/build_lexicon.py to regenerate.
+The extended UI catalogs include machine translations by Google Translate
+with subsequent edits. No translation service runs in the application.

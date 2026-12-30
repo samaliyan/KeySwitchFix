@@ -210,6 +210,13 @@ typedef struct WORD_HISTORY {
 } WORD_HISTORY;
 
 static HINSTANCE g_instance;
+#ifndef KS_WIN32SIM
+#include "ui_strings.h"
+static int ui_index;
+#define TR(s) translated_ui((s),ui_index)
+#else
+#define TR(s) (s)
+#endif
 static HWND g_window;
 static HWND g_status_label;
 static HWND g_layout_label;
@@ -790,7 +797,7 @@ static void load_settings(void) {
                half of one (which would silently stop excluding it). */
             wchar_t *comma = wcsrchr(g_settings.excluded, L',');
             if (comma) *comma = 0;
-            set_activity(L"The excluded-apps list in settings.ini is too long; the last entries were ignored.");
+            set_activity(TR(L"The excluded-apps list in settings.ini is too long; the last entries were ignored."));
         }
     }
 }
@@ -815,7 +822,7 @@ static int update_startup_registry(void) {
         if (!length || length >= MAX_PATH) {
             /* A truncated path would register a program that does not exist. */
             RegCloseKey(key);
-            g_startup_failure = L"Start with Windows is not available: the program's folder path is too long.";
+            g_startup_failure = TR(L"Start with Windows is not available: the program's folder path is too long.");
             return 0;
         }
         swprintf(command, sizeof(command) / sizeof(command[0]), L"\"%ls\"", executable);
@@ -1079,7 +1086,7 @@ static void snippets_reload(int force) {
            parse megabytes on every save. */
         HeapFree(GetProcessHeap(), 0, text);
         g_snippets.count = 0;
-        set_activity(L"snippets.txt is too large (over 256 K characters) and was not loaded.");
+        set_activity(TR(L"snippets.txt is too large (over 256 K characters) and was not loaded."));
         return;
     }
     {
@@ -1116,11 +1123,11 @@ static int open_in_notepad(const wchar_t *path) {
     if (!path || !*path || !length || length >= MAX_PATH - 12 ||
         !path_join(notepad, MAX_PATH, notepad, L"\\", L"notepad.exe") ||
         !path_join(argument, MAX_PATH + 4, L"\"", path, L"\"")) {
-        set_activity(L"The file could not be opened.");
+        set_activity(TR(L"The file could not be opened."));
         return 0;
     }
     if ((INT_PTR)ShellExecuteW(NULL, L"open", notepad, argument, NULL, SW_SHOWNORMAL) <= 32) {
-        set_activity(L"Notepad could not be started to open the file.");
+        set_activity(TR(L"Notepad could not be started to open the file."));
         return 0;
     }
     return 1;
@@ -1129,12 +1136,12 @@ static int open_in_notepad(const wchar_t *path) {
 static void open_snippets_file(void) {
     if (GetFileAttributesW(g_snippets_path) == INVALID_FILE_ATTRIBUTES) {
         if (!write_text_file(g_snippets_path, SNIPPETS_TEMPLATE)) {
-            set_activity(L"Could not create snippets.txt in the KeySwitchFix data folder.");
+            set_activity(TR(L"Could not create snippets.txt in the KeySwitchFix data folder."));
             return;
         }
     }
     if (open_in_notepad(g_snippets_path))
-        set_activity(L"snippets.txt opened; save it and the new shortcuts are live within seconds.");
+        set_activity(TR(L"snippets.txt opened; save it and the new shortcuts are live within seconds."));
 }
 
 /* ---- Writing memory ------------------------------------------------------ */
@@ -1161,7 +1168,7 @@ static void memory_save(void) {
     if (memory_file_edited()) {
         /* Hand edits win over what was learned since the last save. */
         memory_load();
-        if (!g_memory_read_only) set_activity(L"writing-memory.txt was edited; KeySwitchFix reloaded it.");
+        if (!g_memory_read_only) set_activity(TR(L"writing-memory.txt was edited; KeySwitchFix reloaded it."));
         return;
     }
     /* A file that could not be read (over 4 MB, locked) is never replaced
@@ -1184,7 +1191,7 @@ static void memory_save(void) {
         /* Retry later, not on every two-second tick; say it once. */
         g_memory_saved_at = GetTickCount();
         if (!g_memory_save_failed)
-            set_activity(L"Could not save writing-memory.txt in the KeySwitchFix data folder.");
+            set_activity(TR(L"Could not save writing-memory.txt in the KeySwitchFix data folder."));
         g_memory_save_failed = 1;
         HeapFree(GetProcessHeap(), 0, text);
         return;
@@ -1225,7 +1232,7 @@ static void memory_load(void) {
            gone and the file rewritten) reloads it, not every tick. */
         memory_file_time(&g_memory_file_time);
         if (!g_memory_read_only_reported)
-            set_activity(L"writing-memory.txt could not be read (too large or locked); it is left untouched.");
+            set_activity(TR(L"writing-memory.txt could not be read (too large or locked); it is left untouched."));
         g_memory_read_only_reported = 1;
     }
     if (!g_memory_read_only) g_memory_read_only_reported = 0;
@@ -1253,8 +1260,8 @@ static void memory_forget(void) {
     memory_file_time(&g_memory_file_time);
     g_memory_saved_at = 0;
     g_memory_read_only = 0;
-    set_activity(gone ? L"Writing memory cleared: every learned word and repair is forgotten."
-                      : L"writing-memory.txt could not be deleted (it is in use); close the program using it and try again.");
+    set_activity(gone ? TR(L"Writing memory cleared: every learned word and repair is forgotten.")
+                      : TR(L"writing-memory.txt could not be deleted (it is in use); close the program using it and try again."));
 }
 
 static void open_memory_file(void) {
@@ -1262,15 +1269,15 @@ static void open_memory_file(void) {
         g_memory.dirty = 1;
         memory_save();
     } else if (GetFileAttributesW(g_memory_path) == INVALID_FILE_ATTRIBUTES) {
-        set_activity(L"Turn on \u201cLearn my writing\u201d first; the memory file is created as you type.");
+        set_activity(TR(L"Turn on \u201cLearn my writing\u201d first; the memory file is created as you type."));
         return;
     }
     if (g_memory_save_failed) {
-        set_activity(L"Could not save writing-memory.txt in the KeySwitchFix data folder, so it cannot be opened.");
+        set_activity(TR(L"Could not save writing-memory.txt in the KeySwitchFix data folder, so it cannot be opened."));
         return;
     }
     if (open_in_notepad(g_memory_path))
-        set_activity(L"writing-memory.txt opened. Save it and your edits apply within seconds.");
+        set_activity(TR(L"writing-memory.txt opened. Save it and your edits apply within seconds."));
 }
 
 static KS_LANGUAGE slot_model(KS_SLOT slot);
@@ -1794,7 +1801,7 @@ static int pair_has_spelling(void) {
 }
 
 static const wchar_t *language_name(KS_SLOT slot) {
-    return slot_valid(slot) && g_slots[slot].name[0] ? g_slots[slot].name : L"Unsupported";
+    return slot_valid(slot) && g_slots[slot].name[0] ? g_slots[slot].name : TR(L"Unsupported");
 }
 
 static void add_language_choice(const wchar_t *code, const wchar_t *english_name,
@@ -1899,8 +1906,8 @@ static void scan_languages(void) {
     int i;
     int j;
     g_language_choice_count = 0;
-    add_language_choice(L"en", L"English", L"English", L"");
-    add_language_choice(L"fa", L"Persian", L"فارسی", L"");
+    add_language_choice(L"en", TR(L"English"), TR(L"English"), L"");
+    add_language_choice(L"fa", TR(L"Persian"), L"فارسی", L"");
     length = GetModuleFileNameW(NULL, self, MAX_PATH);
     if (length && length < MAX_PATH) {
         wchar_t *slash = wcsrchr(self, L'\\');
@@ -1952,13 +1959,13 @@ static int load_language(const wchar_t *code, SLOT_STATE *state) {
     if (wcscmp(code, L"en") == 0) {
         state->profile = ks_profile_english();
         state->script = SCRIPT_LATIN;
-        safe_copy(state->name, 48, L"English");
+        safe_copy(state->name, 48, TR(L"English"));
         return 1;
     }
     if (wcscmp(code, L"fa") == 0) {
         state->profile = ks_profile_persian();
         state->script = SCRIPT_ARABIC;
-        safe_copy(state->name, 48, L"Persian");
+        safe_copy(state->name, 48, TR(L"Persian"));
         return 1;
     }
     choice = find_language_choice(code);
@@ -2059,8 +2066,8 @@ static int apply_language_pair(void) {
             {
                 size_t used = wcslen(message);
                 swprintf(message + used, sizeof(message) / sizeof(message[0]) - used,
-                         L"%lsThe language pack \u201c%ls\u201d is missing or damaged; %ls is used instead.",
-                         used ? L" " : L"", wanted[slot], wcscmp(fallback, L"en") == 0 ? L"English" : L"Persian");
+                         TR(L"%lsThe language pack \u201c%ls\u201d is missing or damaged; %ls is used instead."),
+                         used ? L" " : L"", wanted[slot], wcscmp(fallback, L"en") == 0 ? TR(L"English") : TR(L"Persian"));
             }
             load_language(fallback, &loaded[slot]);
             ok = 0;
@@ -2399,7 +2406,7 @@ static void excluded_list_toggle(const wchar_t *name) {
         size_t length = wcslen(name);
         if (used + length + 2 >= sizeof(rebuilt) / sizeof(rebuilt[0]) ||
             used + length + 2 >= sizeof(g_settings.excluded) / sizeof(wchar_t)) {
-            set_activity(L"The excluded-apps list is full; remove an entry on the dashboard first.");
+            set_activity(TR(L"The excluded-apps list is full; remove an entry on the dashboard first."));
             return;
         }
         if (used) rebuilt[used++] = L',';
@@ -2487,6 +2494,9 @@ static HKL find_layout(KS_SLOT language) {
     HKL remembered;
     if (!slot_valid(language)) return NULL;
     remembered = g_slots[language].last_layout;
+#ifndef KS_WIN32SIM
+    if(active_languages && remembered)return remembered;
+#endif
     if (remembered && slot_from_layout(remembered) == language)
         return remembered;
     count = GetKeyboardLayoutList(0, NULL);
@@ -2896,7 +2906,7 @@ static int send_replacement(HWND foreground, int delete_count, const wchar_t *re
     /* Windows passes a key on by itself when the hook takes too long; if it
        did, the key is already in the application and the count is off. */
     if (g_hook_entered_at && GetTickCount() - g_hook_entered_at > g_hook_budget_ms) {
-        set_activity(L"A correction was skipped because the system was busy.");
+        set_activity(TR(L"A correction was skipped because the system was busy."));
         return 0;
     }
     if (excel_delete) add_virtual_input(inputs, &count, VK_DELETE);
@@ -2921,7 +2931,7 @@ static int send_replacement(HWND foreground, int delete_count, const wchar_t *re
         add_virtual_input(inputs, &count, (WORD)delimiter);
     }
     if (SendInput(count, inputs, sizeof(INPUT)) != count) {
-        set_activity(L"Windows blocked text replacement. Match the target app's privilege level.");
+        set_activity(TR(L"Windows blocked text replacement. Match the target app's privilege level."));
         return 0;
     }
     /*
@@ -2980,21 +2990,21 @@ static void remember_corrected_word(HWND foreground, KS_SLOT language);
 static int apply_decision(HWND foreground, const KS_DECISION *decision,
                           int delete_count, UINT delimiter, int delimiter_zwnj) {
     if (is_protected_field(foreground)) {
-        set_activity(L"Correction skipped in a protected password field.");
+        set_activity(TR(L"Correction skipped in a protected password field."));
         return 0;
     }
     if (!allow_decision(foreground,decision,delimiter,delimiter_zwnj,0)) return 0;
     if (!send_replacement(foreground, delete_count, decision->replacement,
                           delimiter, delimiter_zwnj,
                           decision->target_slot)) return 0;
-    explain(decision,0,L"Applied");
+    explain(decision,0,TR(L"Applied"));
     store_undo(foreground, decision, delimiter, delimiter_zwnj);
     mark_sentence_word(foreground);
     remember_intent(foreground, decision->target_slot, 3);
     remember_corrected_word(foreground, decision->target_slot);
     InterlockedIncrement(&g_corrections);
     stats_count_correction(decision->original, 0);
-    set_activity_pair(L"Corrected", decision->original, decision->replacement);
+    set_activity_pair(TR(L"Corrected"), decision->original, decision->replacement);
     return 1;
 }
 
@@ -3097,7 +3107,7 @@ static int try_sequence_correction(HWND foreground,
         if (!needs_change || (suggest_mode && result.confidence<90)) return 0;
         if (wcslen(original) > 64) continue;
         if (is_protected_field(foreground)) {
-            set_activity(L"Correction skipped in a protected password field.");
+            set_activity(TR(L"Correction skipped in a protected password field."));
             return 0;
         }
         if (!send_replacement(foreground, (int)wcslen(original), replacement,
@@ -3127,7 +3137,7 @@ static int try_sequence_correction(HWND foreground,
         remember_corrected_word(foreground, result.slot);
         InterlockedIncrement(&g_corrections);
         stats_count_correction(NULL, 0);
-        set_activity_pair(L"Phrase corrected", original, replacement);
+        set_activity_pair(TR(L"Phrase corrected"), original, replacement);
         return 1;
     }
     return 0;
@@ -3187,7 +3197,7 @@ static int save_personal_dictionary(void) {
     if (ok)
         personal_dictionary_lines = g_personal_vocabulary.count;
     else
-        set_activity(L"The personal dictionary could not be saved.");
+        set_activity(TR(L"The personal dictionary could not be saved."));
     HeapFree(GetProcessHeap(), 0, text);
     return ok;
 }
@@ -3221,7 +3231,7 @@ static void load_personal_dictionary(void) {
     if (size > 4u * 1024u * 1024u) {
         CloseHandle(file);
         dictionary_overflow=1;
-        set_activity(L"personal-dictionary.txt is larger than 4 MB and was not loaded.");
+        set_activity(TR(L"personal-dictionary.txt is larger than 4 MB and was not loaded."));
         return;
     }
     bytes = (char *)HeapAlloc(GetProcessHeap(), 0, size + 2);
@@ -3286,7 +3296,7 @@ static void load_personal_dictionary(void) {
     HeapFree(GetProcessHeap(), 0, bytes);
     personal_dictionary_lines = lines;
     if (dictionary_overflow)
-        set_activity(L"Check dictionary encoding and limits. File left unchanged.");
+        set_activity(TR(L"Check dictionary encoding and limits. File left unchanged."));
     else if (utf16 && !save_personal_dictionary()) dictionary_overflow=1;
 }
 
@@ -3302,7 +3312,7 @@ static int append_personal_dictionary(const wchar_t *word) {
     if (!g_settings.personal_dictionary || !word || !*word) return 0;
     if (ks_vocab_trusted(&g_personal_vocabulary, word)) return 1;
     if (dictionary_overflow || g_personal_vocabulary.count >= KS_VOCAB_CAPACITY) {
-        set_activity(L"Dictionary full. Remove a word first. Existing words have been kept.");
+        set_activity(TR(L"Dictionary full. Remove a word first. Existing words have been kept."));
         return 0;
     }
     /* utf8[0..1] are reserved for a line break before the word. */
@@ -3313,7 +3323,7 @@ static int append_personal_dictionary(const wchar_t *word) {
     file = CreateFileW(g_personal_dictionary_path, GENERIC_READ | FILE_APPEND_DATA, FILE_SHARE_READ, NULL,
                        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) {
-        set_activity(L"The personal dictionary could not be written.");
+        set_activity(TR(L"The personal dictionary could not be written."));
         return 0;
     }
     {
@@ -3340,7 +3350,7 @@ static int append_personal_dictionary(const wchar_t *word) {
         ++personal_dictionary_lines;
         ok = 1;
     } else {
-        set_activity(L"The personal dictionary could not be written.");
+        set_activity(TR(L"The personal dictionary could not be written."));
     }
     CloseHandle(file);
     return ok;
@@ -3365,11 +3375,11 @@ static void save_kept_word(void) {
     if (!append_personal_dictionary(word)) return;
     personal_dictionary_file_time(&g_personal_dictionary_time);
     if (typed_text_private()) {
-        set_activity(L"Kept the word as you wrote it.");
+        set_activity(TR(L"Kept the word as you wrote it."));
     } else {
         wchar_t message[KS_MAX_WORD + 80];
         swprintf(message, sizeof(message) / sizeof(message[0]),
-                 L"Kept \u201c%ls\u201d as you write it; it is not corrected again.", word);
+                 TR(L"Kept \u201c%ls\u201d as you write it; it is not corrected again."), word);
         set_activity(message);
     }
 }
@@ -3464,16 +3474,16 @@ static int forget_kept_word(const wchar_t *typed) {
 
 static void open_my_words(void) {
     if (!g_settings.personal_dictionary) {
-        set_activity(L"Turn on \u201cRemember undone words\u201d first (Correction page).");
+        set_activity(TR(L"Turn on \u201cRemember undone words\u201d first (Correction page)."));
         return;
     }
     if (GetFileAttributesW(g_personal_dictionary_path) == INVALID_FILE_ATTRIBUTES &&
         !write_text_file(g_personal_dictionary_path, L"")) {
-        set_activity(L"Could not create personal-dictionary.txt in the KeySwitchFix data folder.");
+        set_activity(TR(L"Could not create personal-dictionary.txt in the KeySwitchFix data folder."));
         return;
     }
     if (open_in_notepad(g_personal_dictionary_path))
-        set_activity(L"Your kept words, one per line. Delete a line and save: that word is corrected again.");
+        set_activity(TR(L"Your kept words, one per line. Delete a line and save: that word is corrected again."));
 }
 
 /*
@@ -3876,7 +3886,7 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
     /* "name.exe:spelling" in the excluded-apps list. */
     if (focus_facts(foreground)->no_spelling) return SPELL_SUPPRESSED;
     if (is_protected_field(foreground)) {
-        set_activity(L"Correction skipped in a protected password field.");
+        set_activity(TR(L"Correction skipped in a protected password field."));
         return SPELL_SUPPRESSED;
     }
     /* A fix that adds a half-space or a space to a 32-key word does not fit
@@ -3894,16 +3904,16 @@ static int try_spelling_correction(HWND foreground, UINT delimiter, int delimite
     if (!send_replacement(foreground, g_word_count, decision.replacement,
                           delimiter, delimiter_zwnj, g_word_language))
         return SPELL_SUPPRESSED;
-    explain(&decision,1,L"Applied");
+    explain(&decision,1,TR(L"Applied"));
     store_undo(foreground, &decision, delimiter, delimiter_zwnj);
     g_undo.spelling = 1;
     mark_sentence_word(foreground);
     remember_intent(foreground, g_word_language, 2);
     InterlockedIncrement(&g_spelling_fixes);
     stats_count_correction(decision.original, 1);
-    set_activity_pair(result.kind == KS_SPELL_KIND_ZWNJ ? L"Half-space"
-                      : result.kind == KS_SPELL_KIND_SPLIT ? L"Missing space"
-                      : L"Spelling",
+    set_activity_pair(result.kind == KS_SPELL_KIND_ZWNJ ? TR(L"Half-space")
+                      : result.kind == KS_SPELL_KIND_SPLIT ? TR(L"Missing space")
+                      : TR(L"Spelling"),
                       decision.original, decision.replacement);
     /* The physical tokens no longer describe the text on screen, so the
        sentence model cannot safely rewrite this word again. */
@@ -4003,7 +4013,7 @@ static int try_respell_previous(HWND foreground, UINT delimiter, int delimiter_z
     }
     InterlockedIncrement(&g_spelling_fixes);
     stats_count_correction(previous, 1);
-    set_activity_pair(L"Spelling (from the next word)", previous, result.replacement);
+    set_activity_pair(TR(L"Spelling (from the next word)"), previous, result.replacement);
     clear_history();
     remember_spelled_word(foreground, current);
     mark_sentence_word(foreground);
@@ -4191,7 +4201,7 @@ static int try_undo(int consume_delimiter) {
         focused_window(foreground) != g_undo.focus ||
         GetTickCount64() - g_undo.created_at > (consume_delimiter ? 5000u : 15000u)) {
         g_undo.valid = 0;
-        set_activity(L"Nothing to undo. Press Backspace immediately after a correction.");
+        set_activity(TR(L"Nothing to undo. Press Backspace immediately after a correction."));
         return 0;
     }
     /*
@@ -4203,7 +4213,7 @@ static int try_undo(int consume_delimiter) {
     if (g_undo.delimiter == VK_RETURN || g_undo.delimiter == VK_TAB ||
         wcschr(g_undo.replacement, L'\n') || wcschr(g_undo.replacement, L'\t')) {
         g_undo.valid = 0;
-        set_activity(L"Undo is not available after Enter, Tab, or a multi-line snippet.");
+        set_activity(TR(L"Undo is not available after Enter, Tab, or a multi-line snippet."));
         return 0;
     }
     /* Emoji sequences (variation selectors, joiners, surrogate pairs) are
@@ -4214,7 +4224,7 @@ static int try_undo(int consume_delimiter) {
         for (c = g_undo.replacement; *c; ++c) {
             if (*c == 0xFE0F || *c == 0x200D || (*c >= 0xD800 && *c <= 0xDFFF)) {
                 g_undo.valid = 0;
-                set_activity(L"Undo is not available for a snippet with emoji.");
+                set_activity(TR(L"Undo is not available for a snippet with emoji."));
                 return 0;
             }
         }
@@ -4225,7 +4235,7 @@ static int try_undo(int consume_delimiter) {
                          restored_delimiter, g_undo.delimiter_zwnj,
                          g_undo.source_language)) {
         feedback(g_undo.original,-18);
-        set_activity_pair(L"Restored", g_undo.replacement, g_undo.original);
+        set_activity_pair(TR(L"Restored"), g_undo.replacement, g_undo.original);
         /* The user rejected a spelling fix: that spelling is now theirs.
            It is written to disk only when the personal dictionary is on. */
         if (g_memory_active && g_last_noted[0] &&
@@ -4433,7 +4443,7 @@ static int expand_snippet_or_pronoun(HWND foreground, UINT boundary_key, int zwn
                                  g_word_language)) {
                 store_phrase_undo(foreground, g_word_language, boundary_key, zwnj, typed, expansion);
                 InterlockedIncrement(&g_snippets_used);
-                set_activity_pair(L"Snippet", typed, expansion);
+                set_activity_pair(TR(L"Snippet"), typed, expansion);
                 return 1;
             }
             return 0;
@@ -4547,7 +4557,7 @@ static int memory_learn_or_repair(HWND foreground, UINT boundary_key, int zwnj, 
                 ks_memory_word_count(&g_memory, peak) < KS_MEMORY_OWN_WORD_COUNT)
                 ks_memory_forget_word(&g_memory, peak);
             if (seen == KS_MEMORY_FIX_COUNT)
-                set_activity_pair(L"Learned your repair", peak, key);
+                set_activity_pair(TR(L"Learned your repair"), peak, key);
         }
         return 0;
     }
@@ -4575,7 +4585,7 @@ static int memory_learn_or_repair(HWND foreground, UINT boundary_key, int zwnj, 
         InterlockedIncrement(&g_spelling_fixes);
         stats_count_correction(typed, 1);
         if (learn) memory_note_word(replacement, g_word_language);
-        set_activity_pair(L"Your repair", typed, replacement);
+        set_activity_pair(TR(L"Your repair"), typed, replacement);
     }
     return 1;
 }
@@ -4663,9 +4673,9 @@ static LRESULT deliver_key(int code, WPARAM wparam, LPARAM lparam,
             g_layout_request_unhonoured = 1;
             InterlockedIncrement(&g_layout_requests_ignored);
             if (!query_process_basename(focused_window(foreground), name, MAX_PATH))
-                safe_copy(name, MAX_PATH, L"The application");
+                safe_copy(name, MAX_PATH, TR(L"The application"));
             swprintf(message, sizeof(message) / sizeof(message[0]),
-                     L"%ls did not switch to the %ls layout; KeySwitchFix is typing the keys for it.",
+                     TR(L"%ls did not switch to the %ls layout; KeySwitchFix is typing the keys for it."),
                      name, language_name(g_layout_request_language));
             set_activity(message);
         }
@@ -5653,7 +5663,7 @@ static void check_hook_health(void) {
         install_hooks();
         if (keyboard_was_down && g_keyboard_hook) {
             g_last_hook_tick = g_last_keyboard_tick = GetTickCount();
-            set_activity(L"Keyboard hook is running again.");
+            set_activity(TR(L"Keyboard hook is running again."));
         }
         return;
     }
@@ -5686,13 +5696,13 @@ static void check_hook_health(void) {
     g_hook_reinstalled_at = g_last_hook_tick;
     g_hook_reinstall_wall = GetTickCount();
     if (!g_keyboard_hook || !g_mouse_hook) {
-        set_activity(L"Keyboard hook FAILED to reinstall. Restart the app or check security software.");
+        set_activity(TR(L"Keyboard hook FAILED to reinstall. Restart the app or check security software."));
         return;
     }
     if (was_detached) {
         /* Only a confirmed detachment is counted and shown to the user. */
         ++g_hook_reinstalls;
-        set_activity(L"Windows had detached the keyboard hook; it has been reinstalled.");
+        set_activity(TR(L"Windows had detached the keyboard hook; it has been reinstalled."));
     }
 }
 
@@ -5701,74 +5711,74 @@ static void check_hook_health(void) {
 static void show_tray_menu(int x, int y) {
     HMENU menu = CreatePopupMenu();
     HMENU language_menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, IDM_OPEN, L"Open KeySwitchFix");
+    AppendMenuW(menu, MF_STRING, IDM_OPEN, TR(L"Open KeySwitchFix"));
 
 #ifndef KS_WIN32SIM
     AppendMenuW(menu,MF_STRING,850,locales[ui_index].label[1]);
 #endif
-    AppendMenuW(menu,MF_STRING,IDM_STUDIO,L"Writing preferences and profiles…");
+    AppendMenuW(menu,MF_STRING,IDM_STUDIO,TR(L"Writing preferences and profiles…"));
     AppendMenuW(menu, MF_STRING | (g_settings.enabled ? MF_CHECKED : 0), IDM_TOGGLE,
 #ifdef KS_WIN32SIM
-                L"Enable automatic correction");
+                TR(L"Enable automatic correction"));
 #else
                 locales[ui_index].label[14]);
 #endif
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(language_menu,
                 MF_STRING | (g_settings.language_mode == 0 ? MF_CHECKED : 0),
-                IDM_LANGUAGE_AUTO, L"Auto — use sentence context");
+                IDM_LANGUAGE_AUTO, TR(L"Auto — use sentence context"));
     {
         /* IDM_LANGUAGE_PERSIAN / _ENGLISH keep their ids from 3.x: they mean
            the second and the first language of the pair. */
         wchar_t text[96];
-        swprintf(text, 96, L"Prefer %ls for collisions", language_name(KS_SLOT_B));
+        swprintf(text, 96, TR(L"Prefer %ls for collisions"), language_name(KS_SLOT_B));
         AppendMenuW(language_menu,
                     MF_STRING | (g_settings.language_mode == 1 ? MF_CHECKED : 0),
                     IDM_LANGUAGE_PERSIAN, text);
-        swprintf(text, 96, L"Prefer %ls for collisions", language_name(KS_SLOT_A));
+        swprintf(text, 96, TR(L"Prefer %ls for collisions"), language_name(KS_SLOT_A));
         AppendMenuW(language_menu,
                     MF_STRING | (g_settings.language_mode == 2 ? MF_CHECKED : 0),
                     IDM_LANGUAGE_ENGLISH, text);
     }
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)language_menu, L"Writing language");
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)language_menu, TR(L"Writing language"));
     AppendMenuW(menu, MF_STRING |
                       (g_settings.spelling != KS_SPELL_OFF ? MF_CHECKED : 0) |
                       (g_spelling_available && pair_has_spelling() ? 0 : MF_GRAYED),
-                IDM_SPELLING, L"Fix spelling mistakes");
+                IDM_SPELLING, TR(L"Fix spelling mistakes"));
     {
         HMENU helpers_menu = CreatePopupMenu();
         AppendMenuW(helpers_menu, MF_STRING | (g_settings.punctuation ? MF_CHECKED : 0) |
                                   (slot_of_model(KS_LANG_PERSIAN) != KS_SLOT_NONE ? 0 : MF_GRAYED),
-                    IDM_PUNCTUATION, L"Persian punctuation after Persian words (؟\x200E ،\x200E ؛\x200E)");
+                    IDM_PUNCTUATION, TR(L"Persian punctuation after Persian words (؟\x200E ،\x200E ؛\x200E)"));
         AppendMenuW(helpers_menu, MF_STRING | (g_settings.auto_capitalize ? MF_CHECKED : 0) |
                                   (slot_of_model(KS_LANG_ENGLISH) != KS_SLOT_NONE ? 0 : MF_GRAYED),
-                    IDM_CAPITALIZE, L"Capitalise English sentences");
+                    IDM_CAPITALIZE, TR(L"Capitalise English sentences"));
         AppendMenuW(helpers_menu, MF_STRING | (g_settings.snippets ? MF_CHECKED : 0),
-                    IDM_SNIPPETS, L"Expand snippets");
-        AppendMenuW(helpers_menu, MF_STRING, IDM_EDIT_SNIPPETS, L"Edit snippets…");
+                    IDM_SNIPPETS, TR(L"Expand snippets"));
+        AppendMenuW(helpers_menu, MF_STRING, IDM_EDIT_SNIPPETS, TR(L"Edit snippets…"));
         AppendMenuW(helpers_menu, MF_STRING | (g_settings.vocab_it ? MF_CHECKED : 0) |
                                   (pair_has_spelling() ? 0 : MF_GRAYED),
-                    IDM_VOCAB_IT, L"IT && computing vocabulary");
+                    IDM_VOCAB_IT, TR(L"IT && computing vocabulary"));
         AppendMenuW(helpers_menu, MF_SEPARATOR, 0, NULL);
         AppendMenuW(helpers_menu, MF_STRING | MF_GRAYED, IDM_CLEANUP,
-                    g_cleanup_hotkey_registered ? L"Clean up selected text:  Ctrl + Win + X"
-                                                : L"Clean up selected text: hotkey used by another app");
+                    g_cleanup_hotkey_registered ? TR(L"Clean up selected text:  Ctrl + Win + X")
+                                                : TR(L"Clean up selected text: hotkey used by another app"));
         wchar_t convert_label[100];
-        swprintf(convert_label,100,L"Convert selection:  Ctrl + Win + %lc",(wint_t)convert_key());
+        swprintf(convert_label,100,TR(L"Convert selection:  Ctrl + Win + %lc"),(wint_t)convert_key());
         AppendMenuW(helpers_menu, MF_STRING | MF_GRAYED, IDM_CONVERT,
-                    g_convert_hotkey_registered ? convert_label : L"Convert selected text: hotkey unavailable");
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)helpers_menu, L"Typing helpers");
+                    g_convert_hotkey_registered ? convert_label : TR(L"Convert selected text: hotkey unavailable"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)helpers_menu, TR(L"Typing helpers"));
     }
     {
         HMENU memory_menu = CreatePopupMenu();
         AppendMenuW(memory_menu, MF_STRING | (g_settings.learn_writing ? MF_CHECKED : 0),
-                    IDM_LEARN_WRITING, L"Learn my writing");
-        AppendMenuW(memory_menu, MF_STRING, IDM_OPEN_MEMORY, L"Open writing memory…");
-        AppendMenuW(memory_menu, MF_STRING, IDM_FORGET_MEMORY, L"Forget everything learned…");
+                    IDM_LEARN_WRITING, TR(L"Learn my writing"));
+        AppendMenuW(memory_menu, MF_STRING, IDM_OPEN_MEMORY, TR(L"Open writing memory…"));
+        AppendMenuW(memory_menu, MF_STRING, IDM_FORGET_MEMORY, TR(L"Forget everything learned…"));
         AppendMenuW(memory_menu, MF_SEPARATOR, 0, NULL);
         AppendMenuW(memory_menu, MF_STRING | (g_settings.personal_dictionary ? 0 : MF_GRAYED),
-                    IDM_OPEN_MY_WORDS, L"Open my kept words…");
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)memory_menu, L"Writing memory");
+                    IDM_OPEN_MY_WORDS, TR(L"Open my kept words…"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)memory_menu, TR(L"Writing memory"));
     }
     if (g_last_typed_process[0]) {
         wchar_t label[2 * MAX_PATH + 48];
@@ -5782,8 +5792,8 @@ static void show_tray_menu(int x, int y) {
         escaped[out] = 0;
         swprintf(label, sizeof(label) / sizeof(label[0]),
                  excluded_list_contains(g_last_typed_process)
-                     ? L"Resume correction in %ls"
-                     : L"Exclude %ls",
+                     ? TR(L"Resume correction in %ls")
+                     : TR(L"Exclude %ls"),
                  escaped);
         AppendMenuW(menu, MF_STRING, IDM_EXCLUDE_CURRENT, label);
     }
@@ -5796,17 +5806,17 @@ static void show_tray_menu(int x, int y) {
             escaped[out++] = g_last_changed[in];
         }
         escaped[out] = 0;
-        swprintf(label, sizeof(label) / sizeof(label[0]), L"Never change \u201c%ls\u201d again", escaped);
+        swprintf(label, sizeof(label) / sizeof(label[0]), TR(L"Never change \u201c%ls\u201d again"), escaped);
         AppendMenuW(menu, MF_STRING, IDM_KEEP_LAST, label);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     if (g_update_version[0]) {
         wchar_t label[64];
-        swprintf(label, 64, L"Download version %ls\u2026", g_update_version);
+        swprintf(label, 64, TR(L"Download version %ls\u2026"), g_update_version);
         AppendMenuW(menu, MF_STRING, IDM_UPDATE, label);
     }
 #ifdef KS_WIN32SIM
-    AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Exit");
+    AppendMenuW(menu, MF_STRING, IDM_EXIT, TR(L"Exit"));
 #else
     AppendMenuW(menu,MF_STRING,IDM_EXIT,locales[ui_index].label[11]);
 #endif
@@ -6040,7 +6050,7 @@ static void show_page(int page) {
             LONG_PTR style = GetWindowLongPtrW(g_nav[p], GWL_STYLE);
             wchar_t name[64];
             SetWindowLongPtrW(g_nav[p], GWL_STYLE, p == page ? (style | WS_TABSTOP) : (style & ~(LONG_PTR)WS_TABSTOP));
-            swprintf(name, 64, p == page ? L"%ls (selected page)" : L"%ls", g_page_names[p]);
+            swprintf(name, 64, p == page ? TR(L"%ls (selected page)") : L"%ls", TR(g_page_names[p]));
             SetWindowTextW(g_nav[p], name);
         }
         InvalidateRect(g_nav[p], NULL, FALSE);
@@ -6116,13 +6126,13 @@ static int app_state(const wchar_t **why) {
     KS_SLOT missing = missing_layout();
     if (why) *why = L"";
     if (!g_keyboard_hook) {
-        if (why) *why = L"keyboard hook blocked";
+        if (why) *why = TR(L"keyboard hook blocked");
         return 2;
     }
     if (missing != KS_SLOT_NONE) {
         if (why) {
             static wchar_t text[96];
-            swprintf(text, sizeof(text) / sizeof(text[0]), L"%ls layout missing", language_name(missing));
+            swprintf(text, sizeof(text) / sizeof(text[0]), TR(L"%ls layout missing"), language_name(missing));
             *why = text;
         }
         return 2;
@@ -6192,10 +6202,10 @@ static void update_tray_tip(void) {
     g_tray.uFlags = NIF_TIP | NIF_SHOWTIP | NIF_ICON;
     g_tray.hIcon = icon;
     safe_copy(g_tray.szTip, sizeof(g_tray.szTip) / sizeof(wchar_t),
-              state == 0 ? L"KeySwitchFix — Active"
-                         : state == 1 ? (g_toggle_hotkey_registered ? L"KeySwitchFix — Paused (Ctrl + Win + K resumes)"
-                                                                    : L"KeySwitchFix — Paused")
-                                      : L"KeySwitchFix — Not working: open it for details");
+              state == 0 ? TR(L"KeySwitchFix — Active")
+                         : state == 1 ? (g_toggle_hotkey_registered ? TR(L"KeySwitchFix — Paused (Ctrl + Win + K resumes)")
+                                                                    : TR(L"KeySwitchFix — Paused"))
+                                      : TR(L"KeySwitchFix — Not working: open it for details"));
     Shell_NotifyIconW(NIM_MODIFY, &g_tray);
 }
 
@@ -6366,7 +6376,7 @@ static void fill_language_list(HWND list, const wchar_t *selected, const wchar_t
         if (wcscmp(g_language_choices[i].code, selected) == 0 && loaded && loaded[0] &&
             wcscmp(loaded, selected) != 0) {
             size_t used = wcslen(text);
-            swprintf(text + used, 160 - used, L" \u2014 not loaded, using %ls", language_name_of_code(loaded));
+            swprintf(text + used, 160 - used, TR(L" \u2014 not loaded, using %ls"), language_name_of_code(loaded));
         }
         index = SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)text);
         if (index < 0) continue;
@@ -6378,7 +6388,7 @@ static void fill_language_list(HWND list, const wchar_t *selected, const wchar_t
            replaced by whatever happens to be first. */
         wchar_t text[64];
         LRESULT index;
-        swprintf(text, 64, L"%ls (pack not found)", selected);
+        swprintf(text, 64, TR(L"%ls (pack not found)"), selected);
         index = SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)text);
         if (index >= 0) {
             SendMessageW(list, CB_SETITEMDATA, (WPARAM)index, (LPARAM)-1);
@@ -6393,10 +6403,10 @@ static void fill_writing_language_list(const wchar_t *first, const wchar_t *seco
     wchar_t text[96];
     if (!g_language_mode) return;
     SendMessageW(g_language_mode, CB_RESETCONTENT, 0, 0);
-    SendMessageW(g_language_mode, CB_ADDSTRING, 0, (LPARAM)L"Auto \u2014 sentence context");
-    swprintf(text, 96, L"Prefer %ls for collisions", second);
+    SendMessageW(g_language_mode, CB_ADDSTRING, 0, (LPARAM)TR(L"Auto \u2014 sentence context"));
+    swprintf(text, 96, TR(L"Prefer %ls for collisions"), second);
     SendMessageW(g_language_mode, CB_ADDSTRING, 0, (LPARAM)text);
-    swprintf(text, 96, L"Prefer %ls for collisions", first);
+    swprintf(text, 96, TR(L"Prefer %ls for collisions"), first);
     SendMessageW(g_language_mode, CB_ADDSTRING, 0, (LPARAM)text);
     SendMessageW(g_language_mode, CB_SETCURSEL, (WPARAM)g_settings.language_mode, 0);
 }
@@ -6482,7 +6492,7 @@ static void update_controls_from_settings(void) {
     SendMessageW(g_learn_writing, BM_SETCHECK, g_settings.learn_writing ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_vocab_it, BM_SETCHECK, g_settings.vocab_it ? BST_CHECKED : BST_UNCHECKED, 0);
     if (GetFocus() != g_excluded) SetWindowTextW(g_excluded, g_settings.excluded);
-    SetWindowTextW(g_enable_button, g_settings.enabled ? L"Pa&use" : L"Res&ume");
+    SetWindowTextW(g_enable_button, g_settings.enabled ? TR(L"Pa&use") : TR(L"Res&ume"));
     InvalidateRect(g_enable_button, NULL, FALSE);
     if (g_window) {
         RECT header = {0, 0, scale(UI_CLIENT_WIDTH), scale(UI_HEADER_HEIGHT)};
@@ -6579,13 +6589,13 @@ static void apply_controls(void) {
     g_undo.valid = 0;
     update_tray_tip();
     if (!save_settings())
-        set_activity(g_paths_ok ? L"The setting is active but could not be saved (settings.ini is read-only or the disk is full)."
-                                : L"The setting is active but cannot be saved: the settings folder is not available.");
+        set_activity(g_paths_ok ? TR(L"The setting is active but could not be saved (settings.ini is read-only or the disk is full).")
+                                : TR(L"The setting is active but cannot be saved: the settings folder is not available."));
     else if (g_startup_registry_failed)
         set_activity(g_startup_failure ? g_startup_failure
-                                       : L"Setting saved, but Windows did not accept the Start with Windows entry.");
+                                       : TR(L"Setting saved, but Windows did not accept the Start with Windows entry."));
     else
-        set_activity(L"Setting applied.");
+        set_activity(TR(L"Setting applied."));
     /* A new pair is loaded from the message loop: a pack can take a moment
        to read, and nothing may change under a hook call in progress. The
        lists show the new pair at once (a swap changes both), so a late
@@ -6632,14 +6642,14 @@ static void set_tile_value(int index, LONG value) {
 static void update_shortcuts_text(void) {
     wchar_t buffer[512];
     swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-             L"Undo a correction:  Backspace right after it%ls\n"
+             TR(L"Undo a correction:  Backspace right after it%ls\n"
              L"Pause or resume everywhere:  Ctrl + Win + K%ls\n"
              L"Clean up selected text:  Ctrl + Win + X%ls     Convert its layout:  Ctrl + Win + %lc%ls\n"
-             L"Switch pages here:  Ctrl + Tab     Hide this window:  Esc",
-             g_hotkey_registered ? L", or Ctrl + Win + Backspace" : L"",
-             g_toggle_hotkey_registered ? L"" : L"   (unavailable: used by another app)",
-             g_cleanup_hotkey_registered ? L"" : L" (unavailable)",
-             (wint_t)convert_key(),g_convert_hotkey_registered ? L"" : L" (unavailable)");
+             L"Switch pages here:  Ctrl + Tab     Hide this window:  Esc"),
+             g_hotkey_registered ? TR(L", or Ctrl + Win + Backspace") : L"",
+             g_toggle_hotkey_registered ? L"" : TR(L"   (unavailable: used by another app)"),
+             g_cleanup_hotkey_registered ? L"" : TR(L" (unavailable)"),
+             (wint_t)convert_key(),g_convert_hotkey_registered ? L"" : TR(L" (unavailable)"));
     set_label_text(g_shortcuts_label, buffer);
 }
 
@@ -6654,38 +6664,38 @@ static void update_diagnostics_ui(void) {
     if (foreground == g_window) foreground = g_word_window;
     language = foreground_language(foreground);
     if (!query_process_basename(focused_window(foreground), process_name, MAX_PATH))
-        safe_copy(process_name, MAX_PATH, L"no application yet");
+        safe_copy(process_name, MAX_PATH, TR(L"no application yet"));
 
     if (state == 2) {
-        swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]), L"Not working: %ls", why);
+        swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]), TR(L"Not working: %ls"), why);
         set_label_text(g_status_label, buffer);
         /* The line below the status says what to do about it. */
         if (!g_keyboard_hook)
             set_label_text(g_activity_label,
-                           L"Restart KeySwitchFix; if it persists, allow it in your security software.");
+                           TR(L"Restart KeySwitchFix; if it persists, allow it in your security software."));
         else {
             swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-                     L"Add %ls and %ls in Settings > Time & language > Language & region.",
+                     TR(L"Add %ls and %ls in Settings > Time & language > Language & region."),
                      language_name(KS_SLOT_A), language_name(KS_SLOT_B));
             set_label_text(g_activity_label, buffer);
         }
     } else {
         set_label_text(g_status_label,
-                       state == 0 ? (g_paths_ok ? L"Protection is active" : L"Active — settings are not saved")
-                                  : L"Protection is paused");
+                       state == 0 ? (g_paths_ok ? TR(L"Protection is active") : TR(L"Active — settings are not saved"))
+                                  : TR(L"Protection is paused"));
         set_label_text(g_activity_label, g_last_activity);
     }
 
     swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-             L"Typing in %ls with the %ls layout.%ls%ls",
+             TR(L"Typing in %ls with the %ls layout.%ls%ls"),
              process_name, language_name(language),
-             g_spelling_available ? L"" : L" Spelling data is missing from this build.",
-             g_layout_requests_ignored > 0 ? L" Some apps did not switch layouts; KeySwitchFix typed those keys itself." : L"");
+             g_spelling_available ? L"" : TR(L" Spelling data is missing from this build."),
+             g_layout_requests_ignored > 0 ? TR(L" Some apps did not switch layouts; KeySwitchFix typed those keys itself.") : L"");
     set_label_text(g_layout_label, buffer);
     swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-             L"Keyboard hook: %ls%ls",
-             g_keyboard_hook ? L"running" : L"FAILED",
-             g_hook_reinstalls ? L" (re-armed after Windows removed it)" : L"");
+             TR(L"Keyboard hook: %ls%ls"),
+             g_keyboard_hook ? TR(L"running") : TR(L"FAILED"),
+             g_hook_reinstalls ? TR(L" (re-armed after Windows removed it)") : L"");
     set_label_text(g_hook_label, buffer);
 
     stats_touch_day();
@@ -6700,19 +6710,19 @@ static void update_diagnostics_ui(void) {
         wchar_t top[160];
         top[0] = 0;
         if (ks_stats_top(&g_stats, 0, &word, &count) && count >= 2)
-            swprintf(top, 160, L"\nMost corrected this session: %ls\x200E (%u)", word, count);
+            swprintf(top, 160, TR(L"\nMost corrected this session: %ls\x200E (%u)"), word, count);
         swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-                 L"%ld active days, about %ld minute%ls saved in total.%ls",
+                 TR(L"%ld active days, about %ld minute%ls saved in total.%ls"),
                  g_stats.days_active, minutes, minutes == 1 ? L"" : L"s", top);
         set_label_text(g_stats_label, buffer);
     }
     if (g_memory_active)
         swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-                 L"The memory holds %d words and %d learned repairs.",
+                 TR(L"The memory holds %d words and %d learned repairs."),
                  g_memory.word_count, ks_memory_active_fix_count(&g_memory));
     else
         swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
-                 L"Learning is off. Nothing you type is remembered.");
+                 TR(L"Learning is off. Nothing you type is remembered."));
     set_label_text(g_memory_state, buffer);
     update_shortcuts_text();
     if (g_window) {
@@ -6774,17 +6784,17 @@ static void subclass_buttons(HWND window) {
 }
 
 static void create_ui(HWND window) {
-    static const wchar_t *const sensitivity[] = {
-        L"Conservative", L"Balanced (recommended)", L"Sensitive" };
+    const wchar_t *const sensitivity[] = {
+        TR(L"Conservative"), TR(L"Balanced (recommended)"), TR(L"Sensitive") };
     /* The two "prefer" items are renamed after the pair (see
        fill_language_controls). */
-    static const wchar_t *const writing[] = {
-        L"Auto — sentence context", L"Prefer the second language", L"Prefer the first language" };
-    static const wchar_t *const spelling[] = {
-        L"Off", L"Conservative", L"Balanced (recommended)", L"Aggressive" };
-    static const wchar_t *const digits[] = {
-        L"As the layout types them", L"Follow the layout (۱۲۳ / 123)", L"Always Persian ۱۲۳",
-        L"Always English 123" };
+    const wchar_t *const writing[] = {
+        TR(L"Auto — sentence context"), TR(L"Prefer the second language"), TR(L"Prefer the first language") };
+    const wchar_t *const spelling[] = {
+        TR(L"Off"), TR(L"Conservative"), TR(L"Balanced (recommended)"), TR(L"Aggressive") };
+    const wchar_t *const digits[] = {
+        TR(L"As the layout types them"), TR(L"Follow the layout (۱۲۳ / 123)"), TR(L"Always Persian ۱۲۳"),
+        TR(L"Always English 123") };
     const wchar_t *const *pages = g_page_names;
     int i;
     int card_width = UI_CARD_RIGHT - UI_CARD_LEFT;
@@ -6811,26 +6821,26 @@ static void create_ui(HWND window) {
                                               UI_LABEL_LEFT, UI_STATUS_TOP + 36, status_width, 18, window,
                                               IDC_ACTIVITY_LABEL));
     }
-    g_enable_button = button(window, -1, L"Pa&use", UI_CARD_RIGHT - 24 - 132, UI_STATUS_TOP + 13, 132,
+    g_enable_button = button(window, -1, TR(L"Pa&use"), UI_CARD_RIGHT - 24 - 132, UI_STATUS_TOP + 13, 132,
                              IDC_ENABLE);
 
     /* Page selector. */
     for (i = 0; i < UI_PAGES; ++i)
-        g_nav[i] = button(window, -1, pages[i], UI_CARD_LEFT + i * (UI_NAV_WIDTH + UI_NAV_GAP), UI_NAV_TOP,
+        g_nav[i] = button(window, -1, TR(pages[i]), UI_CARD_LEFT + i * (UI_NAV_WIDTH + UI_NAV_GAP), UI_NAV_TOP,
                           UI_NAV_WIDTH, IDC_NAV_FIRST + i);
 
     /* Page 0: Correction. */
     /* Creation order is the Tab order: the three lists, then the two
        switches beside them, then the excluded-apps box. */
-    row_label(window, 0, 0, L"&Sensitivity");
+    row_label(window, 0, 0, TR(L"&Sensitivity"));
     g_sensitivity = combo(window, 0, 0, IDC_SENSITIVITY, sensitivity, 3);
     /* The language pair: two lists side by side; the small "and" between
        them names the second list for screen readers. */
-    row_label(window, 0, 1, L"&Languages");
+    row_label(window, 0, 1, TR(L"&Languages"));
     g_language_first_combo = create_child(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 0,
                                           UI_CONTROL_LEFT, UI_ROW(1), 136, 300, window, IDC_LANGUAGE_FIRST);
     page_add(0, g_language_first_combo);
-    page_add(0, muted(create_child(L"STATIC", L"and", SS_CENTER | SS_NOPREFIX, 0, UI_CONTROL_LEFT + 136,
+    page_add(0, muted(create_child(L"STATIC", TR(L"and"), SS_CENTER | SS_NOPREFIX, 0, UI_CONTROL_LEFT + 136,
                                    UI_ROW(1) + 4, 32, 22, window, 0)));
     g_language_second_combo = create_child(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 0,
                                            UI_CONTROL_LEFT + 168, UI_ROW(1), 136, 300, window,
@@ -6839,20 +6849,20 @@ static void create_ui(HWND window) {
     /* The open lists are wide enough for "Portuguese (Português)". */
     SendMessageW(g_language_first_combo, CB_SETDROPPEDWIDTH, (WPARAM)scale(250), 0);
     SendMessageW(g_language_second_combo, CB_SETDROPPEDWIDTH, (WPARAM)scale(250), 0);
-    row_label(window, 0, 2, L"&Writing language");
+    row_label(window, 0, 2, TR(L"&Writing language"));
     g_language_mode = combo(window, 0, 2, IDC_LANGUAGE_MODE, writing, 3);
-    row_label(window, 0, 3, L"S&pelling");
+    row_label(window, 0, 3, TR(L"S&pelling"));
     g_spelling_label = g_row_labels[g_row_label_count - 1];
     g_spelling = combo(window, 0, 3, IDC_SPELLING, spelling, 4);
-    g_startup = checkbox(window, 0, UI_SIDE_LEFT, UI_ROW(0) + 2, UI_SIDE_WIDTH, L"Start with Wi&ndows",
+    g_startup = checkbox(window, 0, UI_SIDE_LEFT, UI_ROW(0) + 2, UI_SIDE_WIDTH, TR(L"Start with Wi&ndows"),
                          IDC_APP_STARTUP);
     g_boundary_only = checkbox(window, 0, UI_SIDE_LEFT, UI_ROW(1) + 2, UI_SIDE_WIDTH,
-                               L"Fix at &end of word only", IDC_BOUNDARY_ONLY);
+                               TR(L"Fix at &end of word only"), IDC_BOUNDARY_ONLY);
     g_check_updates = checkbox(window, 0, UI_SIDE_LEFT, UI_ROW(2) + 2, UI_SIDE_WIDTH,
-                               L"Chec&k for updates", IDC_CHECK_UPDATES);
+                               TR(L"Chec&k for updates"), IDC_CHECK_UPDATES);
     g_personal_dictionary = checkbox(window, 0, UI_SIDE_LEFT, UI_ROW(3) + 2, UI_SIDE_WIDTH,
-                                     L"&Remember undone words", IDC_PERSONAL_DICTIONARY);
-    row_label(window, 0, 4, L"E&xcluded apps");
+                                     TR(L"&Remember undone words"), IDC_PERSONAL_DICTIONARY);
+    row_label(window, 0, 4, TR(L"E&xcluded apps"));
     g_excluded = create_child(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE,
                               UI_CONTROL_LEFT, UI_ROW(4), UI_CARD_RIGHT - 24 - UI_CONTROL_LEFT, 26, window,
                               IDC_EXCLUDED);
@@ -6860,67 +6870,67 @@ static void create_ui(HWND window) {
     /* The setting holds 511 characters: stop there rather than cut silently. */
     SendMessageW(g_excluded, EM_SETLIMITTEXT, 511, 0);
     hint(window, 0, UI_CONTROL_LEFT, UI_ROW(5) - 4, UI_CARD_RIGHT - 24 - UI_CONTROL_LEFT, 64,
-         L"Program file names separated by commas (KeePass.exe); the tray menu can exclude the "
+         TR(L"Program file names separated by commas (KeePass.exe); the tray menu can exclude the "
          L"app you last typed in. Add :spelling to switch off only spelling there "
          L"(WINWORD.EXE:spelling), or :slow to correct only at the end of a word. One Backspace "
-         L"right after a correction restores what you typed.", 0);
+         L"right after a correction restores what you typed."), 0);
 
     /* Page 1: Typing. */
-    row_label(window, 1, 0, L"&Digits");
+    row_label(window, 1, 0, TR(L"&Digits"));
     g_digits_label = g_row_labels[g_row_label_count - 1];
     g_digits = combo(window, 1, 0, IDC_DIGITS, digits, 4);
-    row_label(window, 1, 1, L"Punctuation");
+    row_label(window, 1, 1, TR(L"Punctuation"));
     g_punctuation = checkbox(window, 1, UI_CONTROL_LEFT, UI_ROW(1) + 2, 520,
-                             L"&Persian ؟\x200E ،\x200E ؛\x200E after Persian words, ? , ; after English", IDC_PUNCTUATION);
-    row_label(window, 1, 2, L"Letters");
+                             TR(L"&Persian ؟\x200E ،\x200E ؛\x200E after Persian words, ? , ; after English"), IDC_PUNCTUATION);
+    row_label(window, 1, 2, TR(L"Letters"));
     g_persian_letters = checkbox(window, 1, UI_CONTROL_LEFT, UI_ROW(2) + 2, 520,
-                                 L"&Type Arabic ي ك as Persian ی ک", IDC_PERSIAN_LETTERS);
-    row_label(window, 1, 3, L"Capitals");
+                                 TR(L"&Type Arabic ي ك as Persian ی ک"), IDC_PERSIAN_LETTERS);
+    row_label(window, 1, 3, TR(L"Capitals"));
     g_capitalize = checkbox(window, 1, UI_CONTROL_LEFT, UI_ROW(3) + 2, 520,
-                            L"&Capitalise English sentences and the lone i", IDC_CAPITALIZE);
-    row_label(window, 1, 4, L"Snippets");
+                            TR(L"&Capitalise English sentences and the lone i"), IDC_CAPITALIZE);
+    row_label(window, 1, 4, TR(L"Snippets"));
     g_snippets_check = checkbox(window, 1, UI_CONTROL_LEFT, UI_ROW(4) + 2, 300,
-                                L"E&xpand snippet shortcuts", IDC_SNIPPETS);
-    button(window, 1, L"Edit s&nippets…", UI_SIDE_LEFT, UI_ROW(4) - 4, 160, IDC_EDIT_SNIPPETS);
+                                TR(L"E&xpand snippet shortcuts"), IDC_SNIPPETS);
+    button(window, 1, TR(L"Edit s&nippets…"), UI_SIDE_LEFT, UI_ROW(4) - 4, 160, IDC_EDIT_SNIPPETS);
     hint(window, 1, UI_LABEL_LEFT, UI_ROW(5) + 12, card_width - 48, 60,
-         L"Select text in any application and press Ctrl + Win + X to clean it up: Persian "
+         TR(L"Select text in any application and press Ctrl + Win + X to clean it up: Persian "
          L"letters, digits and punctuation. None of these helpers act in code editors, "
-         L"terminals, remote desktops or password fields.", 0);
+         L"terminals, remote desktops or password fields."), 0);
 
     /* Page 2: Memory & words. */
-    row_label(window, 2, 0, L"Writing memory");
+    row_label(window, 2, 0, TR(L"Writing memory"));
     g_learn_writing = checkbox(window, 2, UI_CONTROL_LEFT, UI_ROW(0) + 2, 520,
-                               L"&Learn my writing (kept only on this PC)", IDC_LEARN_WRITING);
+                               TR(L"&Learn my writing (kept only on this PC)"), IDC_LEARN_WRITING);
     hint(window, 2, UI_CONTROL_LEFT, UI_ROW(1) - 2, UI_CARD_RIGHT - 24 - UI_CONTROL_LEFT, 42,
-         L"Learns the repairs you make by hand (fix a typo twice and it is fixed for you) and "
-         L"the words you use most. Only words that end with Space; never in password fields.", 0);
+         TR(L"Learns the repairs you make by hand (fix a typo twice and it is fixed for you) and "
+         L"the words you use most. Only words that end with Space; never in password fields."), 0);
     g_memory_state = hint(window, 2, UI_CONTROL_LEFT, UI_ROW(2) + 10, UI_CARD_RIGHT - 24 - UI_CONTROL_LEFT,
                           20, L"", IDC_MEMORY_STATE);
-    button(window, 2, L"&Open memory file…", UI_CONTROL_LEFT, UI_ROW(3) + 2, 180, IDC_OPEN_MEMORY);
-    button(window, 2, L"Forg&et everything…", UI_CONTROL_LEFT + 192, UI_ROW(3) + 2, 180, IDC_FORGET_MEMORY);
+    button(window, 2, TR(L"&Open memory file…"), UI_CONTROL_LEFT, UI_ROW(3) + 2, 180, IDC_OPEN_MEMORY);
+    button(window, 2, TR(L"Forg&et everything…"), UI_CONTROL_LEFT + 192, UI_ROW(3) + 2, 180, IDC_FORGET_MEMORY);
     /* Half a row below the buttons, so they do not crowd the switch. */
-    row_label(window, 2, 4, L"Vocabulary");
+    row_label(window, 2, 4, TR(L"Vocabulary"));
     SetWindowPos(g_row_labels[g_row_label_count - 1], NULL, scale(UI_LABEL_LEFT), scale(UI_ROW(4) + 18), 0, 0,
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     g_vocab_it = checkbox(window, 2, UI_CONTROL_LEFT, UI_ROW(4) + 16, 520,
-                          L"&IT && computing terms (about 1,400 English and Persian words)", IDC_VOCAB_IT);
+                          TR(L"&IT && computing terms (about 1,400 English and Persian words)"), IDC_VOCAB_IT);
     /* My words: a word typed here is never changed (or is changed again). */
-    row_label(window, 2, 5, L"&My words");
+    row_label(window, 2, 5, TR(L"&My words"));
     SetWindowPos(g_row_labels[g_row_label_count - 1], NULL, scale(UI_LABEL_LEFT), scale(UI_ROW(5) + 22), 0, 0,
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     g_my_word = create_child(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE,
                              UI_CONTROL_LEFT, UI_ROW(5) + 20, 180, 26, window, IDC_MY_WORD);
     page_add(2, g_my_word);
     SendMessageW(g_my_word, EM_SETLIMITTEXT, KS_MAX_WORD, 0);
-    button(window, 2, L"&Keep", UI_CONTROL_LEFT + 192, UI_ROW(5) + 16, 84, IDC_MY_WORD_ADD);
-    button(window, 2, L"Remo&ve", UI_CONTROL_LEFT + 284, UI_ROW(5) + 16, 92, IDC_MY_WORD_REMOVE);
-    button(window, 2, L"&Manage…", UI_CONTROL_LEFT + 384, UI_ROW(5) + 16, 120, IDM_STUDIO);
+    button(window, 2, TR(L"&Keep"), UI_CONTROL_LEFT + 192, UI_ROW(5) + 16, 84, IDC_MY_WORD_ADD);
+    button(window, 2, TR(L"Remo&ve"), UI_CONTROL_LEFT + 284, UI_ROW(5) + 16, 92, IDC_MY_WORD_REMOVE);
+    button(window, 2, TR(L"&Manage…"), UI_CONTROL_LEFT + 384, UI_ROW(5) + 16, 120, IDM_STUDIO);
 
     /* Page 3: Statistics. */
-    create_tile(window, 0, UI_LABEL_LEFT, UI_ROW(0) - 4, L"layout fixes today");
-    create_tile(window, 1, UI_LABEL_LEFT + (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, L"spelling fixes today");
-    create_tile(window, 2, UI_LABEL_LEFT + 2 * (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, L"fixes, all time");
-    create_tile(window, 3, UI_LABEL_LEFT + 3 * (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, L"keys today");
+    create_tile(window, 0, UI_LABEL_LEFT, UI_ROW(0) - 4, TR(L"layout fixes today"));
+    create_tile(window, 1, UI_LABEL_LEFT + (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, TR(L"spelling fixes today"));
+    create_tile(window, 2, UI_LABEL_LEFT + 2 * (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, TR(L"fixes, all time"));
+    create_tile(window, 3, UI_LABEL_LEFT + 3 * (UI_TILE_WIDTH + UI_TILE_GAP), UI_ROW(0) - 4, TR(L"keys today"));
     /* Heights allow two lines of the regular font (stats), three of the
        small one (layout diagnostics) and four for the shortcut list, with
        room for the rounding of larger scales (a 13 px line is 17 px high,
@@ -6937,8 +6947,8 @@ static void create_ui(HWND window) {
     g_shortcuts_label = hint(window, 3, UI_LABEL_LEFT, UI_ROW(5), card_width - 48, 76, L"", IDC_SHORTCUTS);
 
     /* Footer. */
-    button(window, -1, L"&Hide to tray", UI_MARGIN, UI_FOOTER_TOP, 150, IDC_HIDE);
-    button(window, -1, L"Open data &folder", UI_MARGIN + 160, UI_FOOTER_TOP, 170, IDC_OPEN_DATA);
+    button(window, -1, TR(L"&Hide to tray"), UI_MARGIN, UI_FOOTER_TOP, 150, IDC_HIDE);
+    button(window, -1, TR(L"Open data &folder"), UI_MARGIN + 160, UI_FOOTER_TOP, 170, IDC_OPEN_DATA);
 
     {
         HWND child = GetWindow(window, GW_CHILD);
@@ -7179,7 +7189,7 @@ static void draw_header(HDC dc, const RECT *client) {
         SelectObject(dc, g_font_small);
         draw_text(dc, UI_MARGIN + 2, 44, L"v" APP_VERSION);
         SelectObject(dc, g_font_medium);
-        draw_text_right(dc, UI_CARD_RIGHT, 24, state == 0 ? L"Active" : state == 1 ? L"Paused" : L"Problem");
+        draw_text_right(dc, UI_CARD_RIGHT, 24, state == 0 ? TR(L"Active") : state == 1 ? TR(L"Paused") : TR(L"Problem"));
         return;
     }
     for (y = 0; y < height; y += 4) {
@@ -7196,9 +7206,11 @@ static void draw_header(HDC dc, const RECT *client) {
     draw_text(dc, UI_MARGIN, 10, L"KeySwitchFix");
     SelectObject(dc, g_font_small);
     SetTextColor(dc, RGB(196, 208, 236));
-    draw_text(dc, UI_MARGIN + 2, 44, L"Keyboard-layout repair for any two languages, spelling and typing helpers  •  v" APP_VERSION);
+    wchar_t banner[160];
+    swprintf(banner,160,L"%ls   •   30 %ls   •   v%ls",TR(L"Automatic correction"),TR(L"Languages"),APP_VERSION);
+    draw_text(dc, UI_MARGIN + 2, 44, banner);
     {
-        const wchar_t *text = state == 0 ? L"Active" : state == 1 ? L"Paused" : L"Problem";
+        const wchar_t *text = state == 0 ? TR(L"Active") : state == 1 ? TR(L"Paused") : TR(L"Problem");
         COLORREF dot = state == 0 ? RGB(80, 220, 150) : state == 1 ? UI_GREY : RGB(255, 170, 60);
         HBRUSH brush;
         HPEN pen;
@@ -7264,7 +7276,7 @@ static void paint_main_window(HWND window) {
     }
     SelectObject(dc, g_font_small);
     SetTextColor(dc, ui_color(UI_MUTED, COLOR_WINDOWTEXT));
-    draw_text_right(dc, UI_CARD_RIGHT, UI_FOOTER_TOP + 9, L"Offline  •  nothing leaves this PC");
+    draw_text_right(dc, UI_CARD_RIGHT, UI_FOOTER_TOP + 9, TR(L"Offline  •  nothing leaves this PC"));
     BitBlt(target, paint.rcPaint.left, paint.rcPaint.top, paint.rcPaint.right - paint.rcPaint.left,
            paint.rcPaint.bottom - paint.rcPaint.top, dc, paint.rcPaint.left, paint.rcPaint.top, SRCCOPY);
     SelectObject(dc, old_font);
@@ -7357,7 +7369,7 @@ static void draw_button(DRAWITEMSTRUCT *item) {
     DeleteObject(pen);
     DeleteObject(brush);
     if (id >= IDC_NAV_FIRST && id < IDC_NAV_FIRST + UI_PAGES)
-        safe_copy(text, 64, g_page_names[id - IDC_NAV_FIRST]);   /* without "(selected page)" */
+        safe_copy(text, 64, TR(g_page_names[id - IDC_NAV_FIRST]));   /* without "(selected page)" */
     else
         GetWindowTextW(item->hwndItem, text, 64);
     SetBkMode(item->hDC, TRANSPARENT);
@@ -7380,22 +7392,22 @@ static void toggle_enabled(int announce) {
     g_undo.valid = 0;
     save_settings();
     update_controls_from_settings();
-    set_activity(g_settings.enabled ? L"Automatic correction resumed."
-                                    : L"Automatic correction paused.");
+    set_activity(g_settings.enabled ? TR(L"Automatic correction resumed.")
+                                    : TR(L"Automatic correction paused."));
     if (announce && !IsWindowVisible(g_window))
-        show_balloon(g_settings.enabled ? L"KeySwitchFix resumed" : L"KeySwitchFix paused",
-                     g_settings.enabled ? L"Correction is active again."
-                                        : L"Nothing is corrected until you press Ctrl + Win + K again.");
+        show_balloon(g_settings.enabled ? TR(L"KeySwitchFix resumed") : TR(L"KeySwitchFix paused"),
+                     g_settings.enabled ? TR(L"Correction is active again.")
+                                        : TR(L"Nothing is corrected until you press Ctrl + Win + K again."));
     if (g_window) InvalidateRect(g_window, NULL, FALSE);
 }
 
 static void open_data_folder(void) {
     if (!g_data_directory[0]) {
-        set_activity(L"There is no settings folder: it could not be created.");
+        set_activity(TR(L"There is no settings folder: it could not be created."));
         return;
     }
     if ((INT_PTR)ShellExecuteW(NULL, L"open", g_data_directory, NULL, NULL, SW_SHOWNORMAL) <= 32)
-        set_activity(L"The settings folder could not be opened.");
+        set_activity(TR(L"The settings folder could not be opened."));
 }
 
 /* Keyboard navigation for the dashboard: Tab, Alt+letter, Enter and Esc via
@@ -7432,8 +7444,8 @@ static void hide_dashboard(HWND window) {
     ShowWindow(window, SW_HIDE);
     if (g_first_run && !told) {
         told = 1;
-        show_balloon(L"KeySwitchFix keeps running",
-                     L"It lives in the tray. Click the icon to open settings.");
+        show_balloon(TR(L"KeySwitchFix keeps running"),
+                     TR(L"It lives in the tray. Click the icon to open settings."));
     }
 }
 
@@ -7658,12 +7670,12 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     save_settings();
                     update_controls_from_settings();
                     set_activity(g_settings.spelling == KS_SPELL_OFF
-                        ? L"Spelling correction is off."
+                        ? TR(L"Spelling correction is off.")
                         : g_settings.spelling == KS_SPELL_CONSERVATIVE
-                            ? L"Spelling correction: conservative."
+                            ? TR(L"Spelling correction: conservative.")
                             : g_settings.spelling == KS_SPELL_AGGRESSIVE
-                                ? L"Spelling correction: aggressive."
-                                : L"Spelling correction: balanced.");
+                                ? TR(L"Spelling correction: aggressive.")
+                                : TR(L"Spelling correction: balanced."));
                     return 0;
                 case IDM_EXCLUDE_CURRENT:
                     if (g_last_typed_process[0]) {
@@ -7681,8 +7693,8 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                         if (g_excluded) SetWindowTextW(g_excluded, g_settings.excluded);
                         swprintf(note, sizeof(note) / sizeof(note[0]),
                                  excluded_list_contains(g_last_typed_process)
-                                     ? L"Correction is now skipped in %ls."
-                                     : L"Correction is active again in %ls.",
+                                     ? TR(L"Correction is now skipped in %ls.")
+                                     : TR(L"Correction is active again in %ls."),
                                  g_last_typed_process);
                         set_activity(note);
                     }
@@ -7703,8 +7715,8 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     save_settings();
                     update_controls_from_settings();
                     set_activity(g_settings.learn_writing
-                        ? L"Learning your writing: words and hand repairs are remembered on this PC."
-                        : L"Learning paused. What was learned is kept; nothing new is recorded.");
+                        ? TR(L"Learning your writing: words and hand repairs are remembered on this PC.")
+                        : TR(L"Learning paused. What was learned is kept; nothing new is recorded."));
                     return 0;
                 case IDC_OPEN_MEMORY:
                 case IDM_OPEN_MEMORY:
@@ -7713,11 +7725,21 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
 #ifndef KS_WIN32SIM
 
 #ifndef KS_WIN32SIM
-                case 850: DialogBoxParamW(g_instance,MAKEINTRESOURCEW(850),window,manager_proc,0);break;
+                case 850:{
+                    int previous_ui=ui_index;
+                    DialogBoxParamW(g_instance,MAKEINTRESOURCEW(850),window,manager_proc,0);
+                    if(previous_ui!=ui_index){
+                        LONG_PTR ex=GetWindowLongPtrW(window,GWL_EXSTYLE);
+                        SetWindowLongPtrW(window,GWL_EXSTYLE,locales[ui_index].rtl?
+                            ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
+                        rebuild_for_dpi(window,g_monitor_dpi,NULL);
+                    }
+                    break;
+                }
 #endif
                 case IDM_STUDIO:
                     if (DialogBoxParamW(g_instance,MAKEINTRESOURCEW(580),window,studio_proc,0)==-1)
-                        set_activity(L"Could not open writing preferences.");
+                        set_activity(TR(L"Could not open writing preferences."));
                     return 0;
 #endif
                 case IDM_OPEN_MY_WORDS:
@@ -7727,16 +7749,16 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                 case IDM_KEEP_LAST:
                     if (g_last_changed[0]) {
                         if (keep_word_forever(g_last_changed, g_last_changed_slot))
-                            set_activity_pair(L"Kept", g_last_changed,
-                                              g_settings.personal_dictionary ? L"never changed again"
-                                                                             : L"not changed until you exit");
+                            set_activity_pair(TR(L"Kept"), g_last_changed,
+                                              g_settings.personal_dictionary ? TR(L"never changed again")
+                                                                             : TR(L"not changed until you exit"));
                         else
-                            set_activity(L"The word could not be saved to your kept words.");
+                            set_activity(TR(L"The word could not be saved to your kept words."));
                         g_last_changed[0] = 0;
                     }
                     return 0;
                 case IDM_CONVERT:
-                    set_activity(L"Select text and use the conversion shortcut shown on the Shortcuts page.");
+                    set_activity(TR(L"Select text and use the conversion shortcut shown on the Shortcuts page."));
                     return 0;
                 case IDC_MY_WORD_ADD:
                 case IDC_MY_WORD_REMOVE: {
@@ -7750,23 +7772,23 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     while (end > start && end[-1] == L' ') --end;
                     *end = 0;
                     if (!*start || wcschr(start, L' ') || wcslen(start) > KS_MAX_WORD) {
-                        set_activity(L"Type one word (up to 32 letters) in the My words box first.");
+                        set_activity(TR(L"Type one word (up to 32 letters) in the My words box first."));
                         return 0;
                     }
                     if (id == IDC_MY_WORD_ADD) {
                         if (!g_settings.personal_dictionary)
-                            set_activity(L"Turn on \u201cRemember undone words\u201d first (Correction page).");
+                            set_activity(TR(L"Turn on \u201cRemember undone words\u201d first (Correction page)."));
                         else if (keep_word_forever(start, script_of(start[0]) == g_slots[KS_SLOT_B].script
                                                               ? KS_SLOT_B : KS_SLOT_A)) {
-                            set_activity_pair(L"Kept", start, L"never changed");
+                            set_activity_pair(TR(L"Kept"), start, TR(L"never changed"));
                             SetWindowTextW(g_my_word, L"");
                         } else
-                            set_activity(L"The word could not be saved to your kept words.");
+                            set_activity(TR(L"The word could not be saved to your kept words."));
                     } else if (forget_kept_word(start)) {
-                        set_activity_pair(L"Removed", start, L"corrected again from now on");
+                        set_activity_pair(TR(L"Removed"), start, TR(L"corrected again from now on"));
                         SetWindowTextW(g_my_word, L"");
                     } else
-                        set_activity(L"Word missing or dictionary could not be saved.");
+                        set_activity(TR(L"Word missing or dictionary could not be saved."));
                     return 0;
                 }
                 case IDC_FORGET_MEMORY:
@@ -7778,8 +7800,8 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     /* From the tray the dashboard is hidden: the box must not
                        open behind other windows. */
                     answer = MessageBoxW(visible ? window : NULL,
-                                         L"Forget every word and repair KeySwitchFix has learned from your typing?\n\n"
-                                         L"This deletes writing-memory.txt and cannot be undone.",
+                                         TR(L"Forget every word and repair KeySwitchFix has learned from your typing?\n\n"
+                                         L"This deletes writing-memory.txt and cannot be undone."),
                                          APP_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 |
                                          (visible ? 0 : MB_SETFOREGROUND | MB_TOPMOST));
                     g_modal_active = 0;
@@ -7793,8 +7815,8 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     g_settings.vocab_it = !g_settings.vocab_it;
                     save_settings();
                     update_controls_from_settings();
-                    set_activity(g_settings.vocab_it ? L"IT and computing vocabulary: on."
-                                                     : L"IT and computing vocabulary: off.");
+                    set_activity(g_settings.vocab_it ? TR(L"IT and computing vocabulary: on.")
+                                                     : TR(L"IT and computing vocabulary: off."));
                     return 0;
                 case IDM_PUNCTUATION:
                 case IDM_CAPITALIZE:
@@ -7806,10 +7828,10 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     save_settings();
                     update_controls_from_settings();
                     set_activity(id == IDM_PUNCTUATION
-                        ? (g_settings.punctuation ? L"Persian punctuation after Persian words: on." : L"Persian punctuation: off.")
+                        ? (g_settings.punctuation ? TR(L"Persian punctuation after Persian words: on.") : TR(L"Persian punctuation: off."))
                         : id == IDM_CAPITALIZE
-                            ? (g_settings.auto_capitalize ? L"English sentence capitalisation: on." : L"English sentence capitalisation: off.")
-                            : (g_settings.snippets ? L"Snippets: on." : L"Snippets: off."));
+                            ? (g_settings.auto_capitalize ? TR(L"English sentence capitalisation: on.") : TR(L"English sentence capitalisation: off."))
+                            : (g_settings.snippets ? TR(L"Snippets: on.") : TR(L"Snippets: off.")));
                     return 0;
                 }
                 case IDM_OPEN:
@@ -7827,10 +7849,10 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     save_settings();
                     update_controls_from_settings();
                     set_activity(g_settings.language_mode == 0
-                        ? L"Writing language: automatic sentence context."
+                        ? TR(L"Writing language: automatic sentence context.")
                         : g_settings.language_mode == 1
-                            ? L"Writing language: the second language wins ambiguous collisions."
-                            : L"Writing language: the first language wins ambiguous collisions.");
+                            ? TR(L"Writing language: the second language wins ambiguous collisions.")
+                            : TR(L"Writing language: the first language wins ambiguous collisions."));
                     return 0;
                 case IDM_UPDATE:
                     ShellExecuteW(NULL, L"open", UPDATE_RELEASES_PAGE, NULL, NULL, SW_SHOWNORMAL);
@@ -7956,12 +7978,12 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
             if (wparam && wparam<10000) SetTimer(window,ID_TIMER_SMART_CORRECTION,(UINT)wparam,NULL);
             return 0;
         case WM_SETTINGS_FAILED:
-            set_activity(L"Settings could not be saved. Check permissions and disk space.");
+            set_activity(TR(L"Settings could not be saved. Check permissions and disk space."));
             return 0;
         case WM_SUGGEST:
             if (offer_valid()) {
                 wchar_t prompt[180];
-                swprintf(prompt,180,L"\n%ls  →  %ls\nTab to accept    •    Esc to dismiss",
+                swprintf(prompt,180,TR(L"\n%ls  →  %ls\nTab to accept    •    Esc to dismiss"),
                          offered.decision.original,offered.decision.replacement);
                 show_hint(prompt);
             } else if (g_cleanup_step!=7) hide_hint();
@@ -7977,9 +7999,9 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
             if (g_settings.check_updates && version && version_newer(version, APP_VERSION) && wcscmp(version, g_update_version) != 0) {
                 wchar_t text[160];
                 safe_copy(g_update_version, 24, version);
-                swprintf(text, 160, L"Version %ls is available. Open the tray menu to see the download page.",
+                swprintf(text, 160, TR(L"Version %ls is available. Open the tray menu to see the download page."),
                          g_update_version);
-                show_balloon(L"KeySwitchFix update", text);
+                show_balloon(TR(L"KeySwitchFix update"), text);
                 set_activity(text);
             }
             return 0;
@@ -8015,10 +8037,10 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                 KS_SLOT missing = missing_layout();
                 if (missing != KS_SLOT_NONE)
                     swprintf(message, sizeof(message) / sizeof(message[0]),
-                             L"Languages: %ls and %ls. Add the %ls keyboard in Windows Settings > Time & language.",
+                             TR(L"Languages: %ls and %ls. Add the %ls keyboard in Windows Settings > Time & language."),
                              language_name(KS_SLOT_A), language_name(KS_SLOT_B), language_name(missing));
                 else
-                    swprintf(message, sizeof(message) / sizeof(message[0]), L"Languages: %ls and %ls.",
+                    swprintf(message, sizeof(message) / sizeof(message[0]), TR(L"Languages: %ls and %ls."),
                              language_name(KS_SLOT_A), language_name(KS_SLOT_B));
                 set_activity(message);
             }
@@ -8212,6 +8234,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     (void)command_line_ansi;
 
     g_instance = instance;
+#ifndef KS_WIN32SIM
+    ui_index=locale_id(GetUserDefaultUILanguage());
+    if(ui_index<0)ui_index=0;
+    safe_copy(g_last_activity,256,TR(L"Waiting for keyboard input..."));
+#endif
     {
         /* Load system DLLs from System32 only, never from the folder the
            program was started from (Downloads, for Setup). */
@@ -8275,7 +8302,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         !load_bloom_resource(IDR_FA_PREFIX_BLOOM, &g_persian_prefix_bloom) ||
         !load_bloom_resource(IDR_EN_COMMON_PREFIX, &g_english_common_prefix_bloom) ||
         !load_bloom_resource(IDR_FA_COMMON_PREFIX, &g_persian_common_prefix_bloom)) {
-        MessageBoxW(NULL, L"Dictionary resources are damaged. Please reinstall KeySwitchFix.",
+        MessageBoxW(NULL, TR(L"Dictionary resources are damaged. Please reinstall KeySwitchFix."),
                     APP_NAME, MB_OK | MB_ICONERROR);
         CloseHandle(mutex);
         return 2;
@@ -8293,7 +8320,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
 #ifndef KS_WIN32SIM
     studio_load();
     if (g_data_directory[0] && path_join(feedback_path,MAX_PATH,g_data_directory,L"\\",L"decisions.bin")
-        && !feedback_file(1)) set_activity(L"Saved decisions could not be loaded.");
+        && !feedback_file(1)) set_activity(TR(L"Saved decisions could not be loaded."));
 #endif
     language_pair_ok = apply_language_pair();
 #ifndef KS_WIN32SIM
@@ -8316,7 +8343,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     window_class.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     window_class.lpszClassName = WINDOW_CLASS;
     if (!RegisterClassExW(&window_class)) {
-        MessageBoxW(NULL, L"The main window could not be registered.", APP_NAME, MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, TR(L"The main window could not be registered."), APP_NAME, MB_OK | MB_ICONERROR);
         CloseHandle(mutex);
         return 3;
     }
@@ -8331,7 +8358,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         choose_scale(window_dpi(NULL), &work_area);
         SetRect(&frame, 0, 0, scale(UI_CLIENT_WIDTH), scale(UI_CLIENT_HEIGHT));
         adjust_for_dpi(&frame, style, g_monitor_dpi);
-        g_window = CreateWindowExW(WS_EX_APPWINDOW, WINDOW_CLASS, L"KeySwitchFix " APP_VERSION,
+        DWORD window_style=WS_EX_APPWINDOW;
+#ifndef KS_WIN32SIM
+        if(locales[ui_index].rtl)window_style|=WS_EX_LAYOUTRTL;
+#endif
+        g_window = CreateWindowExW(window_style, WINDOW_CLASS, L"KeySwitchFix " APP_VERSION,
                                    style, CW_USEDEFAULT, CW_USEDEFAULT,
                                    frame.right - frame.left, frame.bottom - frame.top,
                                    NULL, NULL, instance, NULL);
@@ -8340,7 +8371,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
             rebuild_for_dpi(g_window, window_dpi(g_window), NULL);
     }
     if (!g_window) {
-        MessageBoxW(NULL, L"The main window could not be created.", APP_NAME, MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, TR(L"The main window could not be created."), APP_NAME, MB_OK | MB_ICONERROR);
         CloseHandle(mutex);
         return 4;
     }
@@ -8363,22 +8394,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     g_hotkey_registered = RegisterHotKey(g_window, ID_HOTKEY_UNDO,
                                           MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, VK_BACK);
     /* The most important start-up problem is the one left on screen. */
-    if (!g_keyboard_hook) set_activity(L"Keyboard hook FAILED. Restart the app or check security software.");
+    if (!g_keyboard_hook) set_activity(TR(L"Keyboard hook FAILED. Restart the app or check security software."));
     else if (!g_paths_ok)
-        set_activity(L"The settings folder could not be created (path too long or no access); settings are not saved.");
-    else if (!g_mouse_hook) set_activity(L"Mouse hook FAILED; caret clicks cannot be observed. Check security software.");
+        set_activity(TR(L"The settings folder could not be created (path too long or no access); settings are not saved."));
+    else if (!g_mouse_hook) set_activity(TR(L"Mouse hook FAILED; caret clicks cannot be observed. Check security software."));
     else if (!language_pair_ok)
         set_activity(g_language_notice);
     else if (missing_layout() != KS_SLOT_NONE) {
         wchar_t message[256];
         swprintf(message, sizeof(message) / sizeof(message[0]),
-                 L"Both the %ls and the %ls keyboard layouts must be installed in Windows.",
+                 TR(L"Both the %ls and the %ls keyboard layouts must be installed in Windows."),
                  language_name(KS_SLOT_A), language_name(KS_SLOT_B));
         set_activity(message);
     } else if (!g_hotkey_registered)
-        set_activity(L"Protection is running, but the Undo hotkey is already used by another app.");
+        set_activity(TR(L"Protection is running, but the Undo hotkey is already used by another app."));
     else if (g_activity_count == activity_before_load)   /* keep a start-up notice */
-        set_activity(L"Ready. Type normally in any app; correction is automatic.");
+        set_activity(TR(L"Ready. Type normally in any app; correction is automatic."));
     /* Ctrl + Win + K pauses and resumes correction without opening the tray. */
     g_toggle_hotkey_registered = RegisterHotKey(g_window, ID_HOTKEY_TOGGLE,
                                                  MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, 'K');

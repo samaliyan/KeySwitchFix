@@ -23,8 +23,8 @@ static int feedback(const wchar_t *word,int delta) {
 
 static void explain(const KS_DECISION *d,int spelling,const wchar_t *action) {
     if (!diagnostics_mode || typed_text_private()) return;
-    swprintf(why_last,240,L"%ls • %ls • %ls → %ls\nScore %d/100   |   %ls → %ls",
-        action,spelling?L"Spelling":L"Keyboard layout",d->original,d->replacement,
+    swprintf(why_last,240,TR(L"%ls • %ls • %ls → %ls\nScore %d/100   |   %ls → %ls"),
+        action,spelling?TR(L"Spelling"):TR(L"Keyboard layout"),d->original,d->replacement,
         d->confidence,g_slots[d->source_slot].code,g_slots[d->target_slot].code);
 }
 
@@ -39,7 +39,7 @@ static int allow_decision(HWND window,const KS_DECISION *d,UINT delimiter,int zw
         offered.key=g_key_serial;offered.click=g_click_serial;
         offered.focus=g_focus_serial;offered.generation=g_settings_generation;
         offered.at=GetTickCount();offered.pending=1;offered.spelling=spelling;
-        explain(d,spelling,L"Suggested");
+        explain(d,spelling,TR(L"Suggested"));
         PostMessageW(g_window,WM_SUGGEST,0,0);
     }
     return 0;
@@ -71,7 +71,7 @@ static int handle_offer(DWORD key) {
     g_undo.spelling=offered.spelling;
     feedback(d.original,6);
     stats_count_correction(d.original,offered.spelling);
-    explain(&d,offered.spelling,L"Accepted");
+    explain(&d,offered.spelling,TR(L"Accepted"));
     clear_history();clear_word();
     return 1;
 }

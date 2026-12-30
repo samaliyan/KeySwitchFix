@@ -355,7 +355,15 @@ static int convert_text_layout(wchar_t *text, KS_SLOT *target_slot) {
             wmemcpy(word,start,n);word[n]=0;
             if(ks_technical(word))continue;
             int rank=0,id=multi_best(src,word,alt,&rank);
-            if(id>=0 && rank>=2){wmemcpy(start,alt,n);dst=id;}
+            if(id>=0 && rank>=2 && wcslen(alt)<=n){
+                size_t len=wcslen(alt);
+                wmemcpy(start,alt,len);
+                if(len<n){
+                    wmemmove(start+len,p,wcslen(p)+1);
+                    p=start+len;
+                }
+                dst=id;
+            }
         }
         if(dst<0)return 0;
         if(target_slot)*target_slot=KS_OTHER_SLOT(active);
@@ -430,20 +438,20 @@ static void start_selection_cleanup(int convert) {
     if (g_cleanup_step) return;
 #ifndef KS_WIN32SIM
     if (!g_mouse_hook || !g_keyboard_hook) {
-        set_activity(L"Selection unavailable. Both input hooks must be active.");return;
+        set_activity(TR(L"Selection unavailable. Both input hooks must be active."));return;
     }
 #endif
     offered.pending=0;hide_hint();
     g_cleanup_convert = convert;
     if (!foreground || foreground == g_window) {
-        set_activity(convert ? L"Select text in another application, then use the conversion shortcut."
-                             : L"Select text in another application, then press Ctrl + Win + X.");
+        set_activity(convert ? TR(L"Select text in another application, then use the conversion shortcut.")
+                             : TR(L"Select text in another application, then press Ctrl + Win + X."));
         return;
     }
     /* Never inject Ctrl+C into a terminal (it interrupts the running
        program), a remote session, a password manager, or an excluded app. */
     if (is_protected_field(foreground) || process_is_excluded(foreground) || spelling_skipped_process(foreground)) {
-        set_activity(L"Clean-up is not available in this application (terminal, remote session, or excluded app).");
+        set_activity(TR(L"Clean-up is not available in this application (terminal, remote session, or excluded app)."));
         return;
     }
     g_cleanup_step = 1;
@@ -479,7 +487,7 @@ static void continue_selection_cleanup(void) {
     /* The user switched windows, moved to another field, or typed (moving
        the caret or the selection) meanwhile: never paste somewhere else. */
     if ((g_cleanup_step == 1 || g_cleanup_step == 2) && !cleanup_target_unchanged()) {
-        set_activity(L"Clean-up cancelled: the window changed.");
+        set_activity(TR(L"Clean-up cancelled: the window changed."));
         if (g_cleanup_step == 1) {
             finish_selection_cleanup();
             return;
@@ -504,7 +512,7 @@ static void continue_selection_cleanup(void) {
                    live here), until Windows gives up on it. */
                 HWND owner = GetClipboardOwner();
                 if (owner && IsHungAppWindow(owner)) {
-                    set_activity(L"Skipped: the program that owns the clipboard is not responding.");
+                    set_activity(TR(L"Skipped: the program that owns the clipboard is not responding."));
                     finish_selection_cleanup();
                     return;
                 }
@@ -523,7 +531,7 @@ static void continue_selection_cleanup(void) {
             if (!g_cleanup_saved_clipboard.valid || g_cleanup_saved_clipboard.partial) {
                 /* What is on the clipboard now could not be saved: copying
                    over it would lose it for good. */
-                set_activity(L"Clean-up skipped: the clipboard is busy, oversized or contains an unsupported format.");
+                set_activity(TR(L"Clean-up skipped: the clipboard is busy, oversized or contains an unsupported format."));
                 finish_selection_cleanup();
                 return;
             }
@@ -531,12 +539,12 @@ static void continue_selection_cleanup(void) {
             if (GetClipboardSequenceNumber() != g_cleanup_sequence) { finish_selection_cleanup(); return; }
             /* Saving the clipboard can take a while: look again. */
             if (!cleanup_target_unchanged() || any_modifier_down()) {
-                set_activity(L"Clean-up cancelled: the window changed.");
+                set_activity(TR(L"Clean-up cancelled: the window changed."));
                 finish_selection_cleanup();
                 return;
             }
             if (!send_shortcut('C')) {
-                set_activity(L"Clean-up is not possible here: the window runs as administrator.");
+                set_activity(TR(L"Clean-up is not possible here: the window runs as administrator."));
                 finish_selection_cleanup();
                 return;
             }
@@ -548,7 +556,7 @@ static void continue_selection_cleanup(void) {
             if (GetClipboardSequenceNumber() == g_cleanup_sequence) {
                 /* Slow applications copy asynchronously; wait a little. */
                 if (++g_cleanup_retries < 5) return;
-                set_activity(L"Nothing was selected, or the application did not copy it.");
+                set_activity(TR(L"Nothing was selected, or the application did not copy it."));
                 finish_selection_cleanup();
                 return;
             }
@@ -567,7 +575,7 @@ static void continue_selection_cleanup(void) {
                 /* Store apps: the frame and the app are different processes. */
                 GetWindowThreadProcessId(focused_window(g_cleanup_target), &focus_process);
                 if (!owner || (owner_process != target_process && owner_process != focus_process)) {
-                    set_activity(L"Clean-up cancelled: another program changed the clipboard.");
+                    set_activity(TR(L"Clean-up cancelled: another program changed the clipboard."));
                     finish_selection_cleanup();
                     return;
                 }
@@ -591,13 +599,13 @@ static void continue_selection_cleanup(void) {
             text = clipboard_text_copy();
 #endif
             if (text && GetClipboardSequenceNumber() != g_cleanup_sequence) {
-                set_activity(L"Clean-up cancelled: the clipboard changed while it was read.");
+                set_activity(TR(L"Clean-up cancelled: the clipboard changed while it was read."));
                 HeapFree(GetProcessHeap(), 0, text);
                 finish_selection_cleanup();
                 return;
             }
             if (!text || !*text) {
-                set_activity(L"The selection is not text.");
+                set_activity(TR(L"The selection is not text."));
                 if (text) HeapFree(GetProcessHeap(), 0, text);
                 g_cleanup_step = 4;
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
@@ -605,14 +613,14 @@ static void continue_selection_cleanup(void) {
             }
             if (g_cleanup_convert) {
                 if (!convert_text_layout(text, &g_cleanup_convert_target)) {
-                    set_activity(L"Nothing in the selection is typed with the letter keys of your two layouts.");
+                    set_activity(TR(L"Nothing in the selection is typed with the letter keys of your two layouts."));
                     HeapFree(GetProcessHeap(), 0, text);
                     g_cleanup_step = 4;
                     SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
                     return;
                 }
             } else if (!clean_selection(&text)) {
-                set_activity(L"The selected text is already clean.");
+                set_activity(TR(L"The selected text is already clean."));
                 HeapFree(GetProcessHeap(), 0, text);
                 g_cleanup_step = 4;
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
@@ -621,7 +629,7 @@ static void continue_selection_cleanup(void) {
             if (preview_selection && cleanup_target_unchanged()) {
                 wchar_t prompt[180];
                 preview_text=text;preview_at=GetTickCount();preview_answer=0;g_cleanup_step=7;
-                swprintf(prompt,180,L"F8 to paste  •  Esc to cancel\n%.112ls%ls",text,wcslen(text)>112?L"…":L"");
+                swprintf(prompt,180,TR(L"F8 to paste  •  Esc to cancel\n%.112ls%ls"),text,wcslen(text)>112?L"…":L"");
                 show_hint(prompt);
 #ifndef KS_WIN32SIM
                 if (!offer_popup || !IsWindowVisible(offer_popup)) preview_answer=-1;
@@ -641,7 +649,7 @@ static void continue_selection_cleanup(void) {
 commit_selection:
             if (!cleanup_target_unchanged() || any_modifier_down() ||
                 !clipboard_set_text(text, &g_cleanup_sequence)) {
-                set_activity(L"Paste stopped. Clipboard changed or formatting cannot be preserved.");
+                set_activity(TR(L"Paste stopped. Clipboard changed or formatting cannot be preserved."));
                 HeapFree(GetProcessHeap(), 0, text);
                 g_cleanup_step = 4;
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
@@ -651,13 +659,13 @@ commit_selection:
             if (GetClipboardSequenceNumber() != g_cleanup_sequence || !cleanup_target_unchanged() || any_modifier_down()) {
                 /* Reading the clipboard pumped messages and the user moved
                    on: never paste somewhere else. */
-                set_activity(L"Clean-up cancelled: the window changed.");
+                set_activity(TR(L"Clean-up cancelled: the window changed."));
                 g_cleanup_step = 4;
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
                 return;
             }
             if (!send_shortcut('V')) {
-                set_activity(L"Paste shortcut failed. Layout unchanged.");
+                set_activity(TR(L"Paste shortcut failed. Layout unchanged."));
                 g_cleanup_step = 4;
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
                 return;
@@ -666,9 +674,9 @@ commit_selection:
                 /* What follows is typed in the layout the text now is in. */
                 request_layout(g_cleanup_target, g_cleanup_convert_target);
                 remember_intent(g_cleanup_target, g_cleanup_convert_target, 3);
-                set_activity(L"Converted selection sent for paste.");
+                set_activity(TR(L"Converted selection sent for paste."));
             } else
-            set_activity(L"Cleaned selection sent for paste.");
+            set_activity(TR(L"Cleaned selection sent for paste."));
             g_cleanup_step = 4;
             SetTimer(g_window, ID_TIMER_CLEANUP, 900, NULL);
             return;
@@ -678,7 +686,7 @@ commit_selection:
             {
                 int restored = clipboard_snapshot_restore(&g_cleanup_saved_clipboard, g_cleanup_sequence);
                 if (!restored && ++g_cleanup_retries < 10) return;
-                if (restored != 1) set_activity(L"Clipboard restore failed or incomplete.");
+                if (restored != 1) set_activity(TR(L"Clipboard restore failed or incomplete."));
             }
             finish_selection_cleanup();
             return;

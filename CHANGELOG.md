@@ -1,6 +1,10 @@
-## [6.0.0] — Development
+## [6.0.0] — Release candidate
 
-Multilingual language manager, layout detection and spelling.
+- Select enabled Windows keyboard layouts and language sets per executable. Keep existing two-language settings as the default after upgrade.
+- Rank multiple possible readings locally, including Greek accents and final sigma. Preserve known source words and skip conflicting tied readings.
+- Add a local single-edit spelling index for 28 additional languages and keep the English and Persian contextual models.
+- Localize the dashboard, tray, preferences and installer with 30 editable catalogs. Add RTL layout and automated format-argument checks.
+- Preserve Office formatting across HTML line folds and add native Windows, application and workload tests.
 
 ## [5.0.0] — Stable
 

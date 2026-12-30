@@ -78,6 +78,15 @@ static char *reformat_html(const char *src,const wchar_t *before,const wchar_t *
                 memcpy(out+used,src+i,ws-i);used+=ws-i;i=ws;continue;
             }
         }
+        /* Office folds long text nodes at spaces, using CRLF plus optional
+           indentation. Only consume a fold if both plain versions agree. */
+        if((src[i]=='\r' || src[i]=='\n') && before[j]==L' ' && after[k]==L' '){
+            size_t ws=i;
+            while(ws<stop && strchr("\r\n\t ",src[ws]))++ws;
+            if(ws<stop && src[ws]!='<' && before[j+1]!=L' '){
+                out[used++]=' ';i=ws;++j;++k;continue;
+            }
+        }
         if ((src[i]=='\r' ||src[i]=='\n') && before[j]!=src[i]) {out[used++]=src[i++];continue;}
         if (!before[j] || !after[k]) goto bad;
         wchar_t ch=0;

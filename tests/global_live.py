@@ -46,6 +46,7 @@ def fire(w,key):
     require(gui.GetForegroundWindow()==w,'Test target not foreground')
     require(not any(api.GetAsyncKeyState(k)&32768 for k in (16,17,18,91,92)),'Modifiers active')
     before=readclip()
+    require(before.get(13,'').strip()=='KSF-test','Clipboard changed')
     seq=clip.GetClipboardSequenceNumber()
     require(gui.GetForegroundWindow()==w,'Focus changed')
     keys=[17,91,ord(key)]
@@ -123,7 +124,14 @@ def focus_cancel():
         print('PASS focus change protected both fields and clipboard',flush=True)
     finally:
         gui.DestroyWindow(w);gui.DestroyWindow(other)
-def office(excel):
+def set_source(w,src):
+    if not src:return
+    h=next(h for h in layouts() if h&65535==(0x419 if src=='ru' else 0x409))
+    thread=proc.GetWindowThreadProcessId(w)[0]
+    gui.PostMessage(w,0x0050,0,h if h<2**63 else h-2**64)
+    wait(.6)
+    require(u.GetKeyboardLayout(thread)==h,'Source layout for '+src)
+def office(excel,text='sghl',result='سلام',src=None):
     app=com.DispatchEx('Excel.Application' if excel else 'Word.Application')
     doc=None
     try:
@@ -132,31 +140,53 @@ def office(excel):
         app.Visible=True
         if excel:
             cell=doc.Worksheets(1).Range('A1')
-            cell.Value2='sghl';cell.Font.Bold=True;cell.Select()
+            cell.Value2=text;cell.Font.Bold=True;cell.Select()
             w=app.Hwnd
         else:
-            app.Selection.TypeText('sghl');doc.Range(0,4).Bold=-1;doc.Range(0,4).Select()
+            doc.Range(0,0).Text=text;doc.Range(0,len(text)).Bold=-1;doc.Range(0,len(text)).Font.BoldBi=-1;doc.Range(0,len(text)).Select()
             w=app.ActiveWindow.Hwnd
-        activate(w)
+        activate(w);set_source(w,src)
+        if excel:
+            wait(2)
+            cell.Select();activate(w)
+            require(app.ActiveCell.Address=='$A$1','Excel selection changed')
         fire(w,'Z')
-        if excel:require(cell.Value2=='سلام' and cell.Font.Bold,'Excel conversion')
-        else:require(doc.Content.Text.rstrip('\r')=='سلام' and doc.Range(0,4).Bold==-1,'Word conversion')
+        actual=cell.Value2 if excel else doc.Content.Text.rstrip('\r')
+        bold=cell.Font.Bold if excel else doc.Range(0,len(result)).Bold==-1
+        if actual!=result or not bold:
+            print('Office result length',len(actual or ''),'expected',len(result),'input unchanged',actual==text,'bold',bold,
+                  'first difference',next((i for i,(a,b) in enumerate(zip(actual or '',result)) if a!=b),None),flush=True)
+            gui.ShowWindow(find(),5);wait(.8)
+            print('Test application status:',gui.GetWindowText(gui.GetDlgItem(find(),113)),flush=True)
+        require(actual==result and bold,'Office conversion')
         print('PASS installed hotkey '+('Excel' if excel else 'Word')+' bold',flush=True)
     finally:
         if doc is not None:doc.Close(False)
         app.Quit()
-def browser():
+def browser(text='sghl',result='سلام',src=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',headless=False)
         try:
             page=browser.new_page()
             page.set_content('<title>KSF-live-synthetic</title><div contenteditable="true"><b>sghl</b></div>')
+            page.locator('b').evaluate('(e,t)=>e.textContent=t',text)
+            page.bring_to_front()
+            handles=[]
+            def collect(w,_):
+                if gui.IsWindowVisible(w) and gui.GetWindowText(w).startswith('KSF-live-synthetic') and gui.GetClassName(w).startswith('Chrome_WidgetWin'):
+                    handles.append(w)
+                return True
+            for _ in range(20):
+                wait(.15);gui.EnumWindows(collect,None)
+                if handles:break
+            require(len(handles)==1,'Unique test Chrome window')
+            activate(handles[0])
             e=page.locator('div');e.click();page.keyboard.press("Control+a")
             w=gui.GetForegroundWindow()
             require('KSF-live-synthetic' in gui.GetWindowText(w),'Browser focus')
-            fire(w,'Z')
-            require(e.inner_text()=='سلام' and e.evaluate('e=>+getComputedStyle(e.firstElementChild).fontWeight>=600'),'Chrome conversion')
+            set_source(w,src);fire(w,'Z')
+            require(e.inner_text()==result and e.evaluate('e=>+getComputedStyle(e.firstElementChild).fontWeight>=600'),'Chrome conversion')
             print('PASS installed hotkey Chrome bold',flush=True)
         finally:browser.close()
 def startup():
@@ -192,6 +222,7 @@ def prepare():
     finally:gui.DestroyWindow(w)
     (root/'KeySwitchFix/languages-v6.ini').write_text('[Manager]\nMask=1073741823\n',encoding='utf-16')
 def multilingual():
+    batches=[]
     cases={}
     for line in Path('tests/v6_cases.tsv').read_text(encoding='utf8').splitlines():
         lang,src,text,result=line.split('\t')
@@ -204,6 +235,7 @@ def multilingual():
             groups={lang:entries for lang,entries in cases.items() if entries[0][0]==src}
             text=' '.join(bad for group in groups.values() for _,bad,_ in group)
             result=' '.join(good for group in groups.values() for _,_,good in group)
+            batches.append((text,result,src,len(groups)))
             source=next(h for h in layouts() if h&65535==(0x419 if src=='ru' else 0x409))
             u.ActivateKeyboardLayout(hkl(source),0)
             wait(.15)
@@ -219,6 +251,17 @@ def multilingual():
             if actual!=result:failed.append('mixed text or spacing')
     finally:gui.DestroyWindow(w)
     require(len(cases)==30 and not failed,'Languages failed '+str(failed))
+    for app,check in [('Word',lambda *args:office(False,*args)),('Excel',lambda *args:office(True,*args)),('Chrome',browser)]:
+        if os.environ.get('KSF_MATRIX_APP') and os.environ['KSF_MATRIX_APP']!=app:continue
+        for text,result,src,n in batches:
+            require(readclip().get(13,'').strip()=='KSF-test','Clipboard changed')
+            try:
+                check(text,result,src)
+                print('PASS matrix',app,src,n,'languages',flush=True)
+            except Exception as exc:
+                print('FAIL matrix',app,src,type(exc).__name__,str(exc)[:100],flush=True)
+                failed.append(app)
+    require(not failed,'Office/browser failed '+str(failed))
 require(readclip().get(13,'').strip()=='KSF-test','Copy KSF-test first')
 try:
     if prior:stop(prior)

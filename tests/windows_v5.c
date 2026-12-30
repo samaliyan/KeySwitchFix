@@ -24,6 +24,15 @@ int main(void) {
     memset(long_rtf+off,'a',5000);strcpy(long_rtf+off+5000,"}");
     wmemset(long_word,L'a',5000);long_word[5000]=0;
     converted=reformat_rtf(long_rtf,long_word,long_word);CHECK(converted);free(converted);
+    {
+        const char *header="StartHTML:%010u\r\nEndHTML:%010u\r\nStartFragment:%010u\r\nEndFragment:%010u\r\n";
+        char html[512];const char *body="<b>first\r\n  second\r\nthird</b>";
+        unsigned start=(unsigned)snprintf(html,512,header,0,0,0,0),end=start+(unsigned)strlen(body);
+        snprintf(html,512,header,start,end,start,end);strcat(html,body);
+        char *fixed=reformat_html(html,L"first second third",L"FIRST SECOND THIRD");
+        CHECK(fixed && strstr(fixed,"<b>FIRST SECOND THIRD</b>"));free(fixed);
+        CHECK(!reformat_html(html,L"first xsecond third",L"FIRST SECOND THIRD"));
+    }
     puts("RTF conversion, reverse conversion and rejection checks passed.");
     CHECK(GetCurrentDirectoryW(MAX_PATH,cwd)>0);
     CHECK(path_join(g_data_directory,MAX_PATH,cwd,L"\\",L"dist\\v5-test"));
