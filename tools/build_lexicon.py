@@ -13,7 +13,7 @@ def signature(s):
 def block(words):
     entries=[]
     strings=bytearray()
-    for rank,word in enumerate(words[:12000]):
+    for rank,word in enumerate(words[:20000]):
         if not 3<=len(word)<=24 or not all(ord(c)<65536 for c in word):continue
         pos=len(strings)
         strings.extend(struct.pack('<H',rank+1)+word.encode('utf-16-le')+b'\0\0')

@@ -47,8 +47,8 @@ static void snapshot(DWORD elapsed,unsigned runs){
             (unsigned long long)(k.QuadPart+u.QuadPart)/10000);
     fflush(stdout);
 }
-static int benchmark(void){
-    FILE *f=fopen("dist/v6-corpus.tsv","rb");if(!f)return 1;
+static int benchmark(const char *path,int stress){
+    FILE *f=fopen(path,"rb");if(!f)return 1;
     char line[256];
     int tally[LANG_COUNT][10]={0};
     active_languages=available;
@@ -62,7 +62,7 @@ static int benchmark(void){
            !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,b,-1,bad,40))return 1;
         /* Compare canonical Greek text while also testing raw casefolded input. */
         if(i==13 && word[wcslen(word)-1]==0x03c3){
-            if(!multi_rank(i,word))return 1;
+            if(stress && !multi_rank(i,word))return 1;
             word[wcslen(word)-1]=0x03c2;
             if(bad[wcslen(bad)-1]==0x03c3)bad[wcslen(bad)-1]=0x03c2;
         }
@@ -87,6 +87,7 @@ static int benchmark(void){
         printf("CORPUS %ls count=%d known=%d spellFP=%d mutated=%d fixed=%d wrongFix=%d mapped=%d restored=%d wrongLayout=%d layoutFP=%d\n",
             locales[i].code,t[0],t[1],t[2],t[3],t[4],t[5],t[6],t[7],t[8],t[9]);
     }
+    if(!stress || getenv("KSF_SOAK"))return 0;
     DWORD start=GetTickCount(),last=start;unsigned runs=0;
     snapshot(0,0);
     while(GetTickCount()-start<180000){
@@ -105,8 +106,13 @@ static int benchmark(void){
     snapshot(GetTickCount()-start,runs);
     return 0;
 }
+#include <time.h>
+#include "soak.inc"
+#include "pairs.inc"
 int main(int argc,char **argv){
-    if(argc!=2 || strcmp(argv[1],"--allow-desktop"))return 2;
+    if(argc!=2)return 2;
+    int offline=!strcmp(argv[1],"--cached-layouts");
+    if(!offline && strcmp(argv[1],"--allow-desktop"))return 2;
     DisableProcessWindowsGhosting();
     g_instance=GetModuleHandleW(NULL);
     if (!load_bloom_resource(IDR_EN_BLOOM, &g_english_bloom) ||
@@ -130,6 +136,20 @@ int main(int argc,char **argv){
     if(!apply_language_pair())return 2;
     multi_load();
     if(configured || set_count || borrowed)return 2;
+    if(offline){
+        FILE *map=fopen("dist/windows-v6.map","rb");if(!map)return 2;
+        for(int i=0;i<LANG_COUNT;i++){
+            LANGUAGE_RUNTIME *r=&inventory[i];
+            if(fread(r->keys,sizeof(r->keys),1,map)!=1 || fread(r->dead,sizeof(r->dead),1,map)!=1 ||
+                !load_language(locales[i].code,&r->slot))return 2;
+            if(r->slot.pack_data)r->slot.profile=&r->slot.pack.profile;
+            r->loaded=1;available|=LBITS(i);
+        }
+        fclose(map);configured=available;active_languages=available;
+        int errors=getenv("KSF_PAIRS")?all_pairs():soak();
+        multi_drop();release_language_pair();RemoveDirectoryW(g_data_directory);
+        return errors;
+    }
     HKL prior[128],added[30],initial=GetKeyboardLayout(0);
     int count=GetKeyboardLayoutList(128,prior),added_n=0,fail=0;
     HWND editor=CreateWindowExW(0,L"EDIT",L"KeySwitchFix • layout verification",
@@ -155,7 +175,7 @@ int main(int argc,char **argv){
         LANGUAGE_RUNTIME *r=&inventory[i];
         if(!r->loaded)continue;
         ActivateKeyboardLayout(r->layout,0);
-        int matched=GetKeyboardLayout(0)==r->layout && locale_id(LOWORD((ULONG_PTR)r->layout))==i;
+        int matched=!composition_layout(r->layout) && GetKeyboardLayout(0)==r->layout && locale_id(LOWORD((ULONG_PTR)r->layout))==i;
         int keys=0,known=0,spell=0,converted=0,valid=0;
         wchar_t buf[160],readback[160],*ctx=NULL;
         wcscpy(buf,samples[i]);
@@ -213,6 +233,18 @@ int main(int argc,char **argv){
     if(!profile_ok)fail++;
     printf("%s profile override and global fallback\n",profile_ok?"PASS":"FAIL");
     int bound=0,passed=0;
+    int guards=0;
+    if(combine_mark(L'e',spacing_mark(0xb4))==L'é' && combine_mark(L'u',0x308)==L'ü' &&
+       combine_mark(L'ο',0x301)==L'ό' && !combine_mark(L'!',0x301))guards++;
+    if(composition_layout((HKL)(UINT_PTR)0xe0010411))guards++;
+    for(int q=0;q<4;q++){
+        UINT ev[]={VK_PACKET,VK_PROCESSKEY,VK_CONVERT,VK_NONCONVERT};
+        KBDLLHOOKSTRUCT packet={0};packet.vkCode=ev[q];packet.dwExtraInfo=INPUT_MARKER+1;
+        g_word_count=3;g_word_untrusted=0;
+        if(!keyboard_hook_body(0,WM_KEYDOWN,(LPARAM)&packet) && !g_word_count && g_word_untrusted)guards++;
+    }
+    printf("Composition checks %d/6\n",guards);
+    if(guards!=6)fail++;
     DestroyWindow(editor);
     editor=CreateWindowExW(0,L"EDIT",L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE|ES_AUTOHSCROLL,
         80,80,580,105,NULL,NULL,g_instance,NULL);
@@ -263,7 +295,17 @@ int main(int argc,char **argv){
     for(int i=0;i<count;i++){int found=0;for(int j=0;j<n;j++)found|=after[j]==prior[i];if(!found)fail++;}
     if(n!=count)fail++;
     puts("DESKTOP RELEASED");fflush(stdout);
-    if(getenv("KSF_BENCH"))fail+=benchmark();
+    if(available==0x3fffffff && n==count){
+        FILE *map=fopen("dist/windows-v6.map","wb");
+        if(map){
+            for(int i=0;i<LANG_COUNT;i++){
+                if(fwrite(inventory[i].keys,sizeof(inventory[i].keys),1,map)!=1 ||
+                    fwrite(inventory[i].dead,sizeof(inventory[i].dead),1,map)!=1)fail++;
+            }
+            if(fclose(map))fail++;
+        }else fail++;
+    }
+    if(getenv("KSF_BENCH"))fail+=benchmark("dist/v6-corpus.tsv",1);
     DeleteFileW(multi_path);multi_load();
     if(borrowed || configured || available || wcscmp(g_slots[1].code,L"en") || wcscmp(g_slots[2].code,L"fa"))fail++;
     RemoveDirectoryW(g_data_directory);

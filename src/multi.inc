@@ -5,7 +5,7 @@
 typedef struct {
     SLOT_STATE slot;
     HKL layout;
-    wchar_t keys[512];
+    wchar_t keys[512],dead[512];
     int loaded;
 } LANGUAGE_RUNTIME;
 static LANGUAGE_RUNTIME inventory[LANG_COUNT];
@@ -39,19 +39,22 @@ static void multi_drop(void) {
         HeapFree(GetProcessHeap(),0,inventory[i].slot.pack_data);
     memset(inventory,0,sizeof(inventory));available=active_languages=requested_languages=0;
 }
+#include "composition.inc"
 static void multi_map(int i,HKL layout) {
     LANGUAGE_RUNTIME *r=&inventory[i];
     r->layout=layout;
-    memset(r->keys,0,sizeof(r->keys));
+    memset(r->keys,0,sizeof(r->keys));memset(r->dead,0,sizeof(r->dead));
     for(unsigned sc=2;sc<=0x56;sc++)for(int shift=0;shift<4;shift++) {
         if(sc>0x35 && sc!=0x56)continue;
-        BYTE state[256]={0};wchar_t out[8];
+        BYTE state[256]={0};wchar_t out[8]={0};
         UINT vk=MapVirtualKeyExW(sc,MAPVK_VSC_TO_VK_EX,layout);
         if(!vk || vk>=256 || sc==0x0e || sc==0x0f || sc==0x1c || sc==0x1d || sc==0x2a)continue;
         if(shift&1)state[VK_SHIFT]=0x80;
         if(shift&2)state[VK_CONTROL]=state[VK_MENU]=state[VK_RMENU]=0x80;
-        if(ToUnicodeEx(vk,sc,state,out,8,4,layout)==1 && out[0]>=32)
-            r->keys[sc+128*shift]=out[0];
+        int chars=ToUnicodeEx(vk,sc,state,out,8,4,layout);
+        if(chars==1 && out[0]>=32)r->keys[sc+128*shift]=out[0];
+        else if(chars<0)r->dead[sc+128*shift]=spacing_mark(out[0]);
+        if(i==13 && sc==0x27 && !shift && chars<0)r->dead[sc]=0x301;
     }
 }
 static unsigned multi_detect(unsigned wanted) {
@@ -71,7 +74,7 @@ static unsigned multi_for(const wchar_t *app) {
 }
 static void multi_load(void) {
     wchar_t entries[12000];
-    lex_init();
+    init_composition();lex_init();
     multi_drop();set_count=0;configured=0;
     if(!g_data_directory[0] || !path_join(multi_path,MAX_PATH,g_data_directory,L"\\",L"languages-v6.ini"))return;
     int ui=(int)GetPrivateProfileIntW(L"Manager",L"UI",0,multi_path);
@@ -137,30 +140,31 @@ static int multi_rank(int id,const wchar_t *word) {
 }
 static int multi_read(int src,int dst,const wchar_t *word,wchar_t *out) {
     if(src<0 || dst<0 || src==dst || !inventory[src].loaded || !inventory[dst].loaded)return 0;
-    const wchar_t *accent=L"άέήίόύώΆΈΉΊΌΎΏ",*plain=L"αεηιουωΑΕΗΙΟΥΩ";
-    size_t written=0;
+    unsigned keys[KS_MAX_WORD*2],count=0;
     for(int j=0;word[j];j++){
-        wchar_t ch=word[j];
-        const wchar_t *tonos=src==13?wcschr(accent,ch):NULL;
-        if(tonos){
-            if(written>=KS_MAX_WORD || !inventory[dst].keys[0x27])return 0;
-            out[written++]=inventory[dst].keys[0x27];
-            ch=plain[tonos-accent];
+        if(j>=KS_MAX_WORD)return 0;
+        const wchar_t *pos=wmemchr(inventory[src].keys,word[j],512);
+        if(pos)keys[count++]=(unsigned)(pos-inventory[src].keys);
+        else {
+            wchar_t parts[4];
+            if(FoldStringW(MAP_COMPOSITE,word+j,1,parts,4)!=2 || !parts[1])return 0;
+            const wchar_t *dead=wmemchr(inventory[src].dead,parts[1],512);
+            pos=wmemchr(inventory[src].keys,parts[0],512);
+            if(!dead || !pos)return 0;
+            keys[count++]=(unsigned)(dead-inventory[src].dead);
+            keys[count++]=(unsigned)(pos-inventory[src].keys);
         }
-        const wchar_t *pos=wmemchr(inventory[src].keys,ch,512);
-        if(!pos || written>=KS_MAX_WORD)return 0;
-        int key=(int)(pos-inventory[src].keys);
-        wchar_t mapped=inventory[dst].keys[key];
-        if(dst==13 && key==0x27 && word[j+1]){
-            const wchar_t *next=wmemchr(inventory[src].keys,word[j+1],512);
-            if(!next)return 0;
-            wchar_t vowel=inventory[dst].keys[next-inventory[src].keys];
-            const wchar_t *match=vowel?wcschr(plain,vowel):NULL;
-            if(!match)return 0;
-            mapped=accent[match-plain];j++;
+    }
+    unsigned written=0;
+    for(unsigned j=0;j<count;j++){
+        unsigned key=keys[j];
+        wchar_t c=inventory[dst].keys[key],mark=inventory[dst].dead[key];
+        if(mark){
+            if(++j>=count)return 0;
+            c=combine_mark(inventory[dst].keys[keys[j]],mark);
         }
-        if(!mapped)return 0;
-        out[written++]=mapped;
+        if(!c || written>=KS_MAX_WORD)return 0;
+        out[written++]=c;
     }
     out[written]=0;
     return wcscmp(word,out)!=0;
@@ -185,7 +189,7 @@ static int multi_spell(int id,const wchar_t *word,wchar_t *out) {
     size_t n=wcslen(word);int found=0;
     if(id<2 || n<3 || n>KS_MAX_WORD || multi_rank(id,word))return 0;
     if(lex_spell(id,word,out) && multi_rank(id,out)>=2)return 1;
-    if(n<4)return 0;
+    if(n<4 || indexes[id].count)return 0;
     for(size_t j=1;j<n;j++){
         wchar_t tmp[KS_MAX_WORD+1];wcscpy(tmp,word);
         if(tmp[j]==tmp[j-1])wmemmove(tmp+j,tmp+j+1,n-j);

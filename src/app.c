@@ -4786,6 +4786,17 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     if (code < 0) return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
     g_last_hook_tick = g_last_keyboard_tick = GetTickCount();
     data = (KBDLLHOOKSTRUCT *)lparam;
+#ifndef KS_WIN32SIM
+    /* IME and Unicode packet events have no 1:1 physical key history. */
+    if(data->vkCode==VK_PROCESSKEY || data->vkCode==VK_PACKET || data->vkCode==VK_KANA ||
+       data->vkCode==VK_CONVERT || data->vkCode==VK_NONCONVERT){
+        if(data->dwExtraInfo!=INPUT_MARKER){
+            engine_reset_for_focus();g_word_untrusted=1;offered.pending=0;
+            if(wparam==WM_KEYDOWN || wparam==WM_SYSKEYDOWN)++g_key_serial;
+        }
+        return pass_hook_event(g_keyboard_hook,code,wparam,lparam);
+    }
+#endif
     if (data->flags & LLKHF_INJECTED) {
         if (data->dwExtraInfo != INPUT_MARKER) {
             if (wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN) ++g_key_serial;
@@ -4883,6 +4894,12 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
 
     foreground = GetForegroundWindow();
     language = foreground_language(foreground);
+#ifndef KS_WIN32SIM
+    if(foreground && language!=KS_SLOT_NONE && composition_layout(g_slots[language].last_layout)){
+        engine_reset_for_focus();g_word_untrusted=1;offered.pending=0;
+        return pass_hook_event(g_keyboard_hook,code,wparam,lparam);
+    }
+#endif
     if (!foreground || language == KS_SLOT_NONE) {
         clear_word();
         clear_history();

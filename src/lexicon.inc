@@ -69,7 +69,7 @@ static int lex_spell(int id,const wchar_t *word,wchar_t *out){
             else if(score>second)second=score;
         }
     }
-    if(!winner || top-second<35 || (top<400 && second))return 0;
+    if(!winner || (second && top-second<100) || (top<400 && second))return 0;
     wcscpy(out,winner);return 1;
 }
 static int lex_accent(int id,const wchar_t *word,wchar_t *out){

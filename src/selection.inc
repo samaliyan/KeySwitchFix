@@ -348,11 +348,13 @@ static int convert_text_layout(wchar_t *text, KS_SLOT *target_slot) {
         while(*p){
             if(!ks_is_letter(*p)){++p;continue;}
             wchar_t *start=p,word[KS_MAX_WORD+1],alt[KS_MAX_WORD+1];
-            while(ks_is_letter(*p))++p;
+            while(ks_is_letter(*p) || combining_unit(*p))++p;
             size_t n=p-start;
             if(n<3 || n>KS_MAX_WORD || (start>text && wcschr(L"_@/\\.:#",start[-1])) ||
                 (*p && wcschr(L"_@/\\",*p)))continue;
-            wmemcpy(word,start,n);word[n]=0;
+            int units=FoldStringW(MAP_PRECOMPOSED,start,(int)n,word,KS_MAX_WORD);
+            if(units<=0 || units>KS_MAX_WORD)continue;
+            word[units]=0;
             if(ks_technical(word))continue;
             int rank=0,id=multi_best(src,word,alt,&rank);
             if(id>=0 && rank>=2 && wcslen(alt)<=n){

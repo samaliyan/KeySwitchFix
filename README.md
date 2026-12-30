@@ -11,11 +11,13 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## 6.0.0 release candidate
+## 6.0.0 RC2
+
+The offline review tool covers 30 languages. Build it with `python tools/build_review.py review.html`. This candidate is unsigned and has outstanding accuracy and native-language review issues. See [the evaluation](docs/V6_FA.md).
 
 The instructions below this section describe stable 5.0.0. In this branch, right-click the tray icon and open **Languages**. Choose the interface language and at least two available Windows keyboards, then Save. Detect selects loaded keyboards. Clear all entries to use the original two-language settings. Enter an executable name such as notepad.exe before selecting languages to save a per-application override. Clear its selection to inherit the global configuration. The spelling and interface controls are global. Reopen the manager and save after changing Windows keyboards.
 
-30 languages are included. The manager, dashboard, writing preferences, tray menu, setup and uninstall prompts use local translation catalogs. Translations include machine-assisted drafts. Selection conversion uses the current source keyboard and skips tied candidates. Space triggers automatic checks. The key tables include Shift, AltGr and ISO keys where Windows supplies a single character. Greek tonos sequences are handled explicitly. Other dead keys, complex composition, IMEs and ambiguous sequences may be left unchanged. Additional spelling checks cover single edits. Less certain substitutions require suggestion mode or aggressive spelling. See [testing and translation](docs/V6.md).
+30 languages are included. The manager, dashboard, writing preferences, tray menu, setup and uninstall prompts use local translation catalogs. Translations include machine-assisted drafts. Selection conversion uses the current source keyboard and skips tied candidates. Space triggers automatic checks. The key tables include Shift, AltGr and ISO keys where Windows supplies a single character. Supported dead keys can combine with a base character. Selection conversion normalizes combining accents. For IMEs, finish composing before converting a selection. Unsupported sequences may be left unchanged. Additional spelling checks cover single edits. Less certain substitutions require suggestion mode or aggressive spelling. See [testing and translation](docs/V6.md).
 
 
 ## KeySwitchFix 5.0.0 Stable
