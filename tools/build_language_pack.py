@@ -49,6 +49,20 @@ MINIMUM_WORDS = 5_000       # fewer is not a dictionary (the test fixtures lower
 
 # code: (English name, native name, Windows primary language ids, flags)
 LANGUAGES = {
+    "ro": ("Romanian", "Română", [0x18], CASED | LATIN),
+    "cs": ("Czech", "Čeština", [5], CASED | LATIN),
+    "sv": ("Swedish", "Svenska", [0x1D], CASED | LATIN),
+    "da": ("Danish", "Dansk", [6], CASED | LATIN),
+    "nb": ("Norwegian", "Norsk bokmål", [0x14], CASED | LATIN),
+    "fi": ("Finnish", "Suomi", [0x0B], CASED | LATIN),
+    "hu": ("Hungarian", "Magyar", [0x0E], CASED | LATIN),
+    "sr": ("Serbian", "Српски", [0x1A], CASED),
+    "hr": ("Croatian", "Hrvatski", [0x1A], CASED | LATIN),
+    "ur": ("Urdu", "اردو", [0x20], ARABIC_MARKS),
+    "az": ("Azerbaijani", "Azərbaycanca", [0x2C], CASED | LATIN),
+    "hy": ("Armenian", "Հայերեն", [0x2B], CASED),
+    "ka": ("Georgian", "ქართული", [0x37], 0),
+    "hi": ("Hindi", "हिन्दी", [0x39], 0),
     "ar": ("Arabic", "العربية", [0x01], ARABIC_MARKS),
     "bg": ("Bulgarian", "Български", [0x02], CASED),
     "de": ("German", "Deutsch", [0x07], CASED | LATIN),
@@ -80,7 +94,7 @@ def is_letter(ch: str) -> bool:
     u = ord(ch)
     if ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
         return True
-    if 0x00C0 <= u <= 0x024F:
+    if 0x00C0 <= u <= 0x024F or u == 0x259:
         return u not in (0x00D7, 0x00F7)
     if 0x0370 <= u <= 0x03FF:
         return not (u in (0x0375, 0x037E, 0x0384, 0x0385, 0x0387, 0x03F6, 0x038B, 0x038D, 0x03A2)
@@ -189,6 +203,8 @@ def language_fixups(code: str, word: str):
 
 
 def wordfreq_source(code: str):
+    if code in {"hy", "ka", "az", "hr", "sr"}:
+        return (Path(__file__).parent / "extra" / (code + ".txt")).read_text(encoding="utf-8").splitlines()
     try:
         from importlib import metadata
         from wordfreq import iter_wordlist

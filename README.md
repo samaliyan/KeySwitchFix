@@ -11,6 +11,13 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
+## 6.0.0 development preview
+
+The instructions below this section describe stable 5.0.0. In this branch, right-click the tray icon and open **Languages**. Choose the interface language and at least two available Windows keyboards, then Save. Detect selects loaded keyboards. Clear all entries to use the original two-language settings. Enter an executable name such as notepad.exe before selecting languages to save a per-application override. Clear its selection to inherit the global configuration. The spelling and interface controls are global. Reopen the manager and save after changing Windows keyboards.
+
+30 languages are included. The new manager and primary setup actions have localized labels. The existing dashboard and some messages remain English. Selection conversion uses the current source keyboard and skips tied candidates. Space triggers automatic checks. Conversion works with direct keys and Shift. Dead keys, AltGr combinations, IMEs and identical key sequences may be left unchanged. Additional spelling checks cover transpositions and duplicate letters. See [testing and translation](docs/V6.md).
+
+
 ## KeySwitchFix 5.0.0 Stable
 
 Typed `sghl` when you meant `سلام`? KeySwitchFix can repair the word while you type. If you have already typed a whole passage, select it and press **Ctrl + Win + Z**. English and Persian are built in. Choose any two of 16 supported languages for layout correction. Spelling correction covers Persian and English.

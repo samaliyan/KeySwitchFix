@@ -1,3 +1,7 @@
+## [6.0.0] — Development
+
+Multilingual language manager, layout detection and spelling.
+
 ## [5.0.0] — Stable
 
 - Preserve the selection when shortcut keys are released during hotkey dispatch. Cancel on focus changes or new input.

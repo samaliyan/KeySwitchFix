@@ -26,7 +26,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"5.0.0"
+#define APP_VERSION L"6.0.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -456,6 +456,12 @@ typedef struct SLOT_STATE {
     HKL last_layout;            /* the layout that last typed this language */
 } SLOT_STATE;
 static SLOT_STATE g_slots[3];
+#ifndef KS_WIN32SIM
+static unsigned active_languages;
+static void multi_restore(void);
+static int multi_target(HWND,HKL);
+#endif
+
 static wchar_t g_language_notice[400];   /* why the chosen pair is not what is loaded */
 /* Bumped whenever the pair changes: every per-layout cache is rebuilt. */
 static unsigned long g_pair_generation = 1;
@@ -2029,6 +2035,10 @@ static int language_list_open(void) {
 }
 
 static int apply_language_pair(void) {
+#ifndef KS_WIN32SIM
+    multi_restore();
+#endif
+
     static SLOT_STATE loaded[3];   /* large: kept off the stack */
     const wchar_t *wanted[3];
     wchar_t message[400];
@@ -2215,6 +2225,15 @@ static KS_SLOT target_language(const KS_INPUT_TARGET *target) {
        the foreground window's thread rather than going blind. */
     if (!layout && target->top)
         layout = GetKeyboardLayout(GetWindowThreadProcessId(target->top, NULL));
+
+#ifndef KS_WIN32SIM
+    if (!multi_target(target->top,layout)) return KS_SLOT_NONE;
+#endif
+#ifndef KS_WIN32SIM
+    if(active_languages){
+        return g_slots[1].last_layout==layout?KS_SLOT_A:g_slots[2].last_layout==layout?KS_SLOT_B:KS_SLOT_NONE;
+    }
+#endif
     language = slot_from_layout(layout);
     if (slot_valid(language)) g_slots[language].last_layout = layout;
     return language;
@@ -4305,6 +4324,10 @@ static int try_undo(int consume_delimiter) {
  */
 static int live_correction_allowed(HWND foreground) {
     const FOCUS_FACTS *facts = focus_facts(foreground);
+
+#ifndef KS_WIN32SIM
+    if (active_languages) return 0;
+#endif
     if (suggest_mode || mixed_guard || g_settings.boundary_only || facts->boundary_only) return 0;
     if (facts->terminal && g_word_line_first) return 0;
     return 1;
@@ -4463,6 +4486,10 @@ static int slot_word_known(KS_SLOT slot, const wchar_t *word) {
     return ks_text_known_in(g_lexicons.profile[slot], word, g_lexicons.words[slot], g_lexicons.common[slot]);
 }
 
+
+#ifndef KS_WIN32SIM
+#include "multi.inc"
+#endif
 /* The capital of a letter, where ks_to_lower knows the pair. */
 static wchar_t upper_letter(wchar_t c) {
     wchar_t candidate;
@@ -5241,6 +5268,22 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
             clear_word();
             return 1;
         }
+
+#ifndef KS_WIN32SIM
+        if(active_languages) {
+            int done=0;
+            if(!g_skip_word && !g_overflow_count && !g_word_mixed && !g_word_fragment &&
+               slot_valid(g_word_language) && !zwnj && typing_helpers && boundary_key==VK_SPACE) {
+                done=multi_boundary(foreground,boundary_key);
+                if(!done && slot_model(g_word_language)!=KS_LANG_OTHER)
+                    done=try_spelling_correction(foreground,boundary_key,0)==SPELL_APPLIED;
+            }
+            if(terminates_sentence)start_new_sentence(foreground);
+            clear_history();clear_word();
+            if(done>0){suppress_key_up(data->vkCode);return 1;}
+            return deliver_key(code,wparam,lparam,data,translate,shift,caps,foreground,language,capitalize);
+        }
+#endif
         /* Writing memory: learn a hand repair, or apply a learned one. */
         /* Learning (and noting words) happens only at a Space: a password
            in a field Windows cannot identify ends with Enter or Tab. */
@@ -5659,9 +5702,17 @@ static void show_tray_menu(int x, int y) {
     HMENU menu = CreatePopupMenu();
     HMENU language_menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, IDM_OPEN, L"Open KeySwitchFix");
+
+#ifndef KS_WIN32SIM
+    AppendMenuW(menu,MF_STRING,850,locales[ui_index].label[1]);
+#endif
     AppendMenuW(menu,MF_STRING,IDM_STUDIO,L"Writing preferences and profiles…");
     AppendMenuW(menu, MF_STRING | (g_settings.enabled ? MF_CHECKED : 0), IDM_TOGGLE,
+#ifdef KS_WIN32SIM
                 L"Enable automatic correction");
+#else
+                locales[ui_index].label[14]);
+#endif
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(language_menu,
                 MF_STRING | (g_settings.language_mode == 0 ? MF_CHECKED : 0),
@@ -5754,7 +5805,11 @@ static void show_tray_menu(int x, int y) {
         swprintf(label, 64, L"Download version %ls\u2026", g_update_version);
         AppendMenuW(menu, MF_STRING, IDM_UPDATE, label);
     }
+#ifdef KS_WIN32SIM
     AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Exit");
+#else
+    AppendMenuW(menu,MF_STRING,IDM_EXIT,locales[ui_index].label[11]);
+#endif
     SetMenuDefaultItem(menu, IDM_OPEN, FALSE);
     SetForegroundWindow(g_window);
     TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, x, y, 0, g_window, NULL);
@@ -7384,6 +7439,10 @@ static void hide_dashboard(HWND window) {
 
 #include "feedback_store.inc"
 #include "studio.inc"
+#ifndef KS_WIN32SIM
+#include "manager.inc"
+#endif
+
 
 static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lparam);
 static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -7652,6 +7711,10 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     open_memory_file();
                     return 0;
 #ifndef KS_WIN32SIM
+
+#ifndef KS_WIN32SIM
+                case 850: DialogBoxParamW(g_instance,MAKEINTRESOURCEW(850),window,manager_proc,0);break;
+#endif
                 case IDM_STUDIO:
                     if (DialogBoxParamW(g_instance,MAKEINTRESOURCEW(580),window,studio_proc,0)==-1)
                         set_activity(L"Could not open writing preferences.");
@@ -8233,6 +8296,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         && !feedback_file(1)) set_activity(L"Saved decisions could not be loaded.");
 #endif
     language_pair_ok = apply_language_pair();
+#ifndef KS_WIN32SIM
+    multi_load();
+#endif
+
     load_personal_dictionary();
     controls.dwSize = sizeof(controls);
     controls.dwICC = ICC_STANDARD_CLASSES | ICC_TAB_CLASSES;
@@ -8332,6 +8399,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     show_window = g_first_run || command_line_has(L"--show");
     if (show_window) show_main_window();
     else ShowWindow(g_window, SW_HIDE);
+#ifndef KS_WIN32SIM
+    if(g_first_run && g_window)PostMessageW(g_window,WM_COMMAND,850,0);
+#endif
 
 #ifndef KS_WIN32SIM
     LeaveCriticalSection(&engine_lock);
@@ -8345,6 +8415,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
 #ifndef KS_WIN32SIM
     drain_settings();
     DeleteCriticalSection(&engine_lock);
+#endif
+
+#ifndef KS_WIN32SIM
+    multi_drop();
 #endif
     release_language_pair();
     if (g_com_ready) CoUninitialize();

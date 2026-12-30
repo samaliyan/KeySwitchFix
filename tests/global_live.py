@@ -4,7 +4,8 @@ from pathlib import Path
 import win32api as api,win32gui as gui,win32process as proc,win32clipboard as clip
 import win32com.client as com
 fast=sys.argv[1:]==['--allow-desktop','--rapid']
-if not fast and sys.argv[1:]!=['--allow-desktop']:
+multi=sys.argv[1:]==["--allow-desktop","--languages"]
+if not fast and not multi and sys.argv[1:]!=['--allow-desktop']:
     raise SystemExit('Requires --allow-desktop and an idle desktop')
 def require(test,reason):
     if not test: raise RuntimeError(reason)
@@ -168,6 +169,57 @@ prior=find()
 old=Path(os.environ['LOCALAPPDATA'])/'Programs/KeySwitchFix/KeySwitchFix.exe'
 if prior:require(path(prior)==old,'Unexpected installed path')
 test=None
+added=[]
+u=ctypes.windll.user32
+hkl=ctypes.c_void_p
+u.GetKeyboardLayout.restype=u.LoadKeyboardLayoutW.restype=hkl
+initial=u.GetKeyboardLayout(0)
+def layouts():
+    a=(hkl*128)()
+    return set(a[:u.GetKeyboardLayoutList(128,a)])
+original=layouts()
+def prepare():
+    import json
+    w=gui.CreateWindow('EDIT','KeySwitchFix layout checks',0x10cf0084,120,120,440,140,0,0,0,None)
+    try:
+        activate(w)
+        for f in Path("locales").glob("*.json"):
+            code=json.loads(f.read_text(encoding="utf8"))["klid"]
+            handle=u.LoadKeyboardLayoutW('0000'+('040a' if code=='0c0a' else code),128)
+            require(handle,'Load layout '+code)
+            if handle not in original:added.append(handle)
+        require(len(layouts())>=30,'Missing Windows layouts')
+    finally:gui.DestroyWindow(w)
+    (root/'KeySwitchFix/languages-v6.ini').write_text('[Manager]\nMask=1073741823\n',encoding='utf-16')
+def multilingual():
+    cases={}
+    for line in Path('tests/v6_cases.tsv').read_text(encoding='utf8').splitlines():
+        lang,src,text,result=line.split('\t')
+        cases.setdefault(lang,[]).append((src,text,result))
+    w=gui.CreateWindow('EDIT','',0x10cf0084,120,120,440,140,0,0,0,None)
+    failed=[]
+    try:
+        activate(w);gui.SetFocus(w)
+        for src in ['ru','en']:
+            groups={lang:entries for lang,entries in cases.items() if entries[0][0]==src}
+            text=' '.join(bad for group in groups.values() for _,bad,_ in group)
+            result=' '.join(good for group in groups.values() for _,_,good in group)
+            source=next(h for h in layouts() if h&65535==(0x419 if src=='ru' else 0x409))
+            u.ActivateKeyboardLayout(hkl(source),0)
+            wait(.15)
+            require(u.GetKeyboardLayout(0)==source,'Source layout')
+            gui.SetWindowText(w,text);gui.SendMessage(w,0xb1,0,-1)
+            fire(w,'Z')
+            actual=gui.GetWindowText(w)
+            words=iter(actual.split(' '))
+            for lang,group in groups.items():
+                ok=all([next(words,None)==good for _,_,good in group])
+                print('PASS' if ok else 'FAIL','installed selection',lang,len(group),flush=True)
+                if not ok:failed.append(lang)
+            if actual!=result:failed.append('mixed text or spacing')
+    finally:gui.DestroyWindow(w)
+    require(len(cases)==30 and not failed,'Languages failed '+str(failed))
+require(readclip().get(13,'').strip()=='KSF-test','Copy KSF-test first')
 try:
     if prior:stop(prior)
     out=subprocess.check_output(['dist/live_setup.exe'],env=dict(os.environ,KSF_HOTKEY_TEST='1'),text=True)
@@ -175,17 +227,26 @@ try:
     exe=root/'Programs/KeySwitchFix/KeySwitchFix.exe'
     require(root.parent==Path('dist').resolve() and exe.read_bytes()==Path('dist/KeySwitchFix.exe').read_bytes(),'Installed file mismatch')
     print('PASS installed executable SHA256',hashlib.sha256(exe.read_bytes()).hexdigest(),flush=True)
+    if multi:prepare()
     test=subprocess.Popen([exe],env=dict(os.environ,LOCALAPPDATA=str(root)))
     wait(2)
     require(find() and pid(find())==test.pid,'Test application did not start')
-    for _ in range(3 if fast else 1):native()
-    if not fast:
+    if multi:multilingual()
+    else:
+        for _ in range(3 if fast else 1):native()
+    if not fast and not multi:
         focus_cancel()
         office(False)
         office(True)
         browser()
 finally:
-    if test and find() and pid(find())==test.pid:stop(find())
+    try:
+        if test and find() and pid(find())==test.pid:stop(find())
+    finally:
+        if multi:
+            u.ActivateKeyboardLayout(hkl(initial),0)
+            for handle in reversed(added):u.UnloadKeyboardLayout(hkl(handle))
+            print("Layout set restored",layouts()==original,flush=True)
     if startup()!=saved and saved is not None and startup() is None:winreg.SetValueEx(run,'KeySwitchFix',0,saved[1],saved[0])
     if prior and not find():
         subprocess.Popen([old]);wait(2)

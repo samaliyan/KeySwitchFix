@@ -11,8 +11,21 @@
 #include "defaults.h"
 #include "paths.h"
 
+#ifndef KS_WIN32SIM
+#include "locales.h"
+static int setup_language(void) {
+    WORD id=GetUserDefaultUILanguage();
+    for(int i=0;i<LANG_COUNT;i++)if(locales[i].id==id)return i;
+    if(id==0x281a || id==0x1c1a)return 23;
+    for(int i=0;i<LANG_COUNT;i++)if(PRIMARYLANGID(id)==PRIMARYLANGID(locales[i].id))return i;
+    return 0;
+}
+#define SETUP_LABEL(i,fallback) locales[setup_language()].label[i]
+#else
+#define SETUP_LABEL(i,fallback) fallback
+#endif
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"5.0.0"
+#define APP_VERSION L"6.0.0"
 #define APP_WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 #define WM_APP_EXIT (WM_APP + 9)
 
@@ -544,13 +557,21 @@ static void show_install_complete(HWND dialog) {
                  L"KeySwitchFix %ls was installed, but Windows refused some parts: %ls.",
                  APP_VERSION, g_install_problems);
     SetDlgItemTextW(dialog, IDC_INSTALL_TEXT, result_text);
-    SetDlgItemTextW(dialog, IDC_STARTUP, L"Launch KeySwitchFix now");
+    SetDlgItemTextW(dialog, IDC_STARTUP, SETUP_LABEL(21,L"Launch KeySwitchFix now"));
     SendDlgItemMessageW(dialog, IDC_STARTUP, BM_SETCHECK, BST_CHECKED, 0);
     SetDlgItemTextW(dialog, IDC_INSTALL_NOTE,
                     g_was_running
                         ? L"The running copy was closed for the update. Click Finish to start the new version."
                         : L"Click Finish to close Setup. The application will open afterwards.");
-    SetDlgItemTextW(dialog, IDC_INSTALL, L"Finish");
+#ifndef KS_WIN32SIM
+    if(setup_language()){
+        SetWindowTextW(dialog,L"KeySwitchFix " APP_VERSION);
+        SetDlgItemTextW(dialog,IDC_INSTALL_TITLE,SETUP_LABEL(10,L"Finish"));
+        if(!g_install_problems[0])SetDlgItemTextW(dialog,IDC_INSTALL_TEXT,L"KeySwitchFix " APP_VERSION L"  ✓");
+        if(!g_was_running)SetDlgItemTextW(dialog,IDC_INSTALL_NOTE,L"");
+    }
+#endif
+    SetDlgItemTextW(dialog, IDC_INSTALL, SETUP_LABEL(10,L"Finish"));
     EnableWindow(GetDlgItem(dialog, IDC_INSTALL), TRUE);
     ShowWindow(GetDlgItem(dialog, IDC_CANCEL), SW_HIDE);
     SetFocus(GetDlgItem(dialog, IDC_INSTALL));
@@ -573,6 +594,17 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
     (void)lparam;
     switch (message) {
         case WM_INITDIALOG:
+#ifndef KS_WIN32SIM
+            if(locales[setup_language()].rtl)SetWindowLongPtrW(dialog,GWL_EXSTYLE,
+                GetWindowLongPtrW(dialog,GWL_EXSTYLE)|WS_EX_LAYOUTRTL);
+            SetWindowTextW(dialog,L"KeySwitchFix " APP_VERSION);
+            SetDlgItemTextW(dialog,IDC_INSTALL_NOTE,SETUP_LABEL(20,L"Current Windows account"));
+            SetDlgItemTextW(dialog,IDC_INSTALL_TEXT,SETUP_LABEL(14,L"Automatic correction"));
+            SetDlgItemTextW(dialog,IDC_INSTALL,SETUP_LABEL(9,L"Install"));
+            SetDlgItemTextW(dialog,IDC_INSTALL_TITLE,SETUP_LABEL(9,L"Install"));
+            SetDlgItemTextW(dialog,IDC_CANCEL,SETUP_LABEL(6,L"Cancel"));
+            SetDlgItemTextW(dialog,IDC_STARTUP,SETUP_LABEL(13,L"Start with Windows"));
+#endif
             g_install_complete = 0;
             g_launch_after_finish = 0;
             SendMessageW(dialog, WM_SETICON, ICON_BIG,
@@ -593,7 +625,7 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
                 SetDlgItemTextW(dialog, IDC_INSTALL, L"Installing...");
                 if (perform_install(dialog, startup)) show_install_complete(dialog);
                 else {
-                    SetDlgItemTextW(dialog, IDC_INSTALL, L"Install");
+                    SetDlgItemTextW(dialog, IDC_INSTALL, SETUP_LABEL(9,L"Install"));
                     EnableWindow(GetDlgItem(dialog, IDC_INSTALL), TRUE);
                 }
                 return TRUE;
@@ -709,7 +741,7 @@ static void schedule_self_delete(void) {
    other file the user put there stays, and with it the folder. */
 static void purge_data_folder(const wchar_t *folder) {
     static const wchar_t *const data_files[] = {
-        L"settings.ini", L"personal-dictionary.txt", L"snippets.txt", L"snippets.txt.bak",
+        L"languages-v6.ini", L"settings.ini", L"personal-dictionary.txt", L"snippets.txt", L"snippets.txt.bak",
         L"stats.ini", L"writing-memory.txt", L"settings.ini.tmp", L"stats.ini.tmp",
         L"personal-dictionary.txt.tmp", L"snippets.txt.tmp", L"snippets.txt.bak.tmp",
         L"writing-memory.txt.tmp", L"preferences-v5.txt", L"preferences-v5.txt.tmp", L"update-check.ini", L"decisions.bin", L"decisions.bin.tmp"
@@ -728,15 +760,18 @@ static int perform_uninstall(int silent, int purge) {
     int remove_settings = purge;
     int pending_restart = 0;
     if (!silent) {
-        if (MessageBoxW(NULL, L"Uninstall KeySwitchFix from this Windows account?",
-                        L"Uninstall KeySwitchFix", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxW(NULL, SETUP_LABEL(22,L"Uninstall KeySwitchFix from this Windows account?"),
+                        SETUP_LABEL(17,L"Uninstall KeySwitchFix"), MB_YESNO | MB_ICONQUESTION) != IDYES)
             return 0;
         remove_settings = MessageBoxW(NULL,
+#ifndef KS_WIN32SIM
+                                      setup_language()?SETUP_LABEL(23,L""):
+#endif
                                       L"Also remove your settings and everything KeySwitchFix learned "
                                       L"(personal dictionary, snippets, writing memory, statistics and the "
                                       L"language packs you added)?\n\n"
                                       L"Choose No to keep them for a later reinstall.",
-                                      L"Uninstall KeySwitchFix",
+                                      SETUP_LABEL(17,L"Uninstall KeySwitchFix"),
                                       MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
     }
     stop_running_app();
@@ -774,7 +809,7 @@ static int perform_uninstall(int silent, int purge) {
                     pending_restart
                         ? L"KeySwitchFix will be completely removed the next time you sign in to Windows."
                         : L"KeySwitchFix was removed successfully.",
-                    L"Uninstall complete", MB_OK | MB_ICONINFORMATION);
+                    SETUP_LABEL(17,L"Uninstall complete"), MB_OK | MB_ICONINFORMATION);
     }
     if (current_module_is_installed_uninstaller()) {
         schedule_self_delete();

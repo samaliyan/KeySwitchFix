@@ -198,7 +198,7 @@ void ks_tokens_to_slot(const KS_TOKEN *tokens, int count, KS_SLOT slot, wchar_t 
 int ks_is_letter(wchar_t c) {
     unsigned u = (unsigned)c;
     if ((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z')) return 1;
-    if (u >= 0x00C0 && u <= 0x024F) return u != 0x00D7 && u != 0x00F7;     /* Latin-1, Extended-A/B */
+    if ((u >= 0x00C0 && u <= 0x024F) || u == 0x0259) return u != 0x00D7 && u != 0x00F7;     /* Latin-1, Extended-A/B */
     if (u >= 0x0370 && u <= 0x03FF)                                        /* Greek */
         return u != 0x0375 && u != 0x037E && u != 0x0384 && u != 0x0385 && u != 0x0387 &&
                u != 0x03F6 && !(u >= 0x0378 && u <= 0x0379) && !(u >= 0x0380 && u <= 0x0383) &&

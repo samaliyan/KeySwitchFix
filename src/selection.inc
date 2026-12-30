@@ -340,6 +340,28 @@ static int convert_text_layout(wchar_t *text, KS_SLOT *target_slot) {
     KS_SLOT active=foreground_language(GetForegroundWindow());
     KS_SLOT last=KS_SLOT_NONE;
     wchar_t *p=text;
+#ifndef KS_WIN32SIM
+    if(requested_languages && !slot_valid(active))return 0;
+    if(active_languages && !selection_direction){
+        if(!slot_valid(active))return 0;
+        int src=locale_code(g_slots[active].code),dst=-1;
+        while(*p){
+            if(!ks_is_letter(*p)){++p;continue;}
+            wchar_t *start=p,word[KS_MAX_WORD+1],alt[KS_MAX_WORD+1];
+            while(ks_is_letter(*p))++p;
+            size_t n=p-start;
+            if(n<3 || n>KS_MAX_WORD || (start>text && wcschr(L"_@/\\.:#",start[-1])) ||
+                (*p && wcschr(L"_@/\\",*p)))continue;
+            wmemcpy(word,start,n);word[n]=0;
+            if(ks_technical(word))continue;
+            int rank=0,id=multi_best(src,word,alt,&rank);
+            if(id>=0 && rank>=2){wmemcpy(start,alt,n);dst=id;}
+        }
+        if(dst<0)return 0;
+        if(target_slot)*target_slot=KS_OTHER_SLOT(active);
+        multi_bind(KS_OTHER_SLOT(active),dst);return 1;
+    }
+#endif
     refresh_conversion();
     for (;*p;++p) if (ks_is_letter(*p)) {
         if (script_of(*p)==g_slots[1].script) ++votes[1];

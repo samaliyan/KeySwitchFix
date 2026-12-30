@@ -118,12 +118,13 @@ if ($wideStale -and !$UseBundledData) {
 
 Step "Metadata verification"
 Run $python @("tools\generate_domain_words.py")
+Run $python @("tools\locales.py","--check")
 Run $python @("tests\verify_metadata.py")
 
 # --- language packs (wordfreq) ----------------------------------------------
 Step "Language packs"
 if ($UseBundledData) {
-    if (@(Get-ChildItem dist\languages -Filter *.kslang).Count -ne 14) { Fail "Missing bundled language packs" }
+    if (@(Get-ChildItem dist\languages -Filter *.kslang).Count -ne 28) { Fail "Missing bundled language packs" }
 } else {
 if (Test-Path dist\languages) { Remove-Item -Recurse -Force dist\languages }
 New-Item -ItemType Directory -Force -Path dist\languages | Out-Null
