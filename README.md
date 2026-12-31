@@ -13,36 +13,53 @@
 
 ## KeySwitchFix 6.0.0 Stable
 
-The offline review tool covers 30 languages. Build it with `python tools/build_review.py review.html`. This release is unsigned. Review automatic corrections in multilingual text. See [the evaluation](docs/V6_FA.md).
-
-Right-click the tray icon and open **Languages**. Choose the interface language and at least two available Windows keyboards, then Save. Detect selects loaded keyboards. Clear all entries to use the original two-language settings. Enter an executable name such as notepad.exe before selecting languages to save a per-application override. Clear its selection to inherit the global configuration. The spelling and interface controls are global. Reopen the manager and save after changing Windows keyboards.
-
-30 languages are included. The manager, dashboard, writing preferences, tray menu, setup and uninstall prompts use local translation catalogs. Translations include machine-assisted drafts. Selection conversion uses the current source keyboard and skips tied candidates. Space triggers automatic checks. The key tables include Shift, AltGr and ISO keys where Windows supplies a single character. Supported dead keys can combine with a base character. Selection conversion normalizes combining accents. For IMEs, finish composing before converting a selection. Unsupported sequences may be left unchanged. Additional spelling checks cover single edits. Less certain substitutions require suggestion mode or aggressive spelling. See [testing and translation](docs/V6.md).
-
-
-## Download for Windows
-
-Typed `sghl` when you meant `سلام`? KeySwitchFix can repair the word while you type. If you have already typed a whole passage, select it and press **Ctrl + Win + Z**. English and Persian are built in. Choose from 30 languages. English and Persian have contextual spelling support. The other 28 languages use single-edit suggestions.
-
 **[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/KeySwitchFix-6.0.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.0.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/SHA256SUMS.txt)
 
-Requires Windows 10 or 11 x64 with both keyboard layouts installed. To upgrade, exit KeySwitchFix from the tray and run Setup over your existing installation. To run without installing, extract the entire ZIP and keep `languages` beside `KeySwitchFix.exe`. Both modes use the same per-user settings. Run one copy at a time.
+Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWERTY swap the Y and Z keys. KeySwitchFix uses the physical keys to recover the intended text. Select an existing passage and press **Ctrl + Win + Z** to convert it.
 
-## Features introduced in 5.0.0
+| Active keyboard | Intended keyboard | Typed | Intended |
+|---|---|---|---|
+| German | US English | `kezboard` | `keyboard` |
+| US English | German | `Yeit` | `Zeit` |
+| German | US English | `szstem` | `system` |
 
-Open **Writing preferences and profiles** from the tray, or **My words → Manage**.
-New modes start off. Choose **Apply options** to enable them. Profile saves and
-dictionary edits apply immediately.
+## Get started
 
-- Suggestions offer uncertain single-word repairs after Space for four seconds. Tab accepts and Esc dismisses. Technical-word protection and suggestions defer correction to word boundaries.
-- Feedback adjusts scores per application. Enable Keep decisions on this PC to save decisions under your Windows account using DPAPI. Reset clears these decisions. The explanation option shows the latest tracked single-word decision, including the heuristic score, inside preferences.
-- Up to 64 profiles control layout timing, spelling level, language bias and feedback learning by executable name. Exclusions take precedence.
-- Search, rename by double-click, remove a selection or exchange one-word-per-line UTF-8 lists. The personal list stops at 1,024 entries without silently replacing older entries.
-- Ctrl + Win + Z supports automatic or forced direction. Choose Z, Y, J or U. Smart mode preserves known words and technical terms. Ctrl + Win + X optionally applies conservative Persian spacing rules. With preview enabled, F8 sends the paste and Esc cancels within ten seconds. Supported HTML fragments retain markup. Windows RichEdit processes compatible multiline RTF selections, including changes in length. Both input and output are limited to 65,536 UTF-16 units. Complex or slow conversions are cancelled. Unsupported selections are declined. Destination applications may interpret formatting differently.
-- The keyboard and mouse hooks now run on a separate thread. If the engine is busy, typing continues and the app discards stale correction context. A focus change cancels pending selection edits.
-- Balanced Persian spelling is more cautious about short words and ambiguous corrections. On 2,000 generated Persian typos without context, 63% were corrected and 1.9% were changed incorrectly. The test data also informed tuning. Results vary with text and settings.
+1. Install on Windows 10 or 11 x64, or extract the entire portable ZIP. Keep the languages folder beside the executable. Exit any previous copy before upgrading.
+2. Install your keyboards in Windows. Right-click the tray icon and open **Languages**. Choose **Detect**, select at least two keyboards and save. The original pair is English and Persian.
+3. For an app-specific set, enter its executable name before selecting languages. Clear its selection to return to global settings. Run Detect again after changing Windows keyboards.
 
-[Read the full 5.0.0 release notes](docs/RELEASE_5.0.0.md) · [Test report in Persian](docs/V5_FA.md)
+**Unsigned release.** Check the [signing policy](#code-signing-policy) before installation. Similar layouts can produce ambiguous results. Use the fewest languages you need per app.
+
+## 30 supported languages
+
+| Arabic – Finnish | French – Persian | Polish – Urdu |
+|---|---|---|
+| Arabic (AR) | French (FR) | Polish (PL) |
+| Armenian (HY) | Georgian (KA) | Portuguese (PT) |
+| Azerbaijani (AZ) | German (DE) | Romanian (RO) |
+| Bulgarian (BG) | Greek (EL) | Russian (RU) |
+| Croatian (HR) | Hebrew (HE) | Serbian (SR) |
+| Czech (CS) | Hindi (HI) | Spanish (ES) |
+| Danish (DA) | Hungarian (HU) | Swedish (SV) |
+| Dutch (NL) | Italian (IT) | Turkish (TR) |
+| English (EN) | Norwegian Bokmål (NB) | Ukrainian (UK) |
+| Finnish (FI) | Persian (FA) | Urdu (UR) |
+
+Choose the interface language separately from your keyboards. Translations include machine-assisted text. Some longer labels may be clipped. See [translation and testing](docs/V6.md) and the [evaluation in Persian](docs/V6_FA.md).
+
+## Features
+
+| Feature | What you can do |
+|---|---|
+| Layout detection | Enable several Windows keyboards, detect loaded layouts, switch after a correction and choose a preferred language in two-language mode. |
+| App profiles | Use different keyboard sets in Word and Chrome, exclude applications and pause globally. |
+| Selected text | Convert a selection, choose a direction, preview, cancel or undo. Compatible HTML and RTF selections retain formatting. |
+| Spelling | Use contextual correction for English and Persian and single-edit suggestions for the other 28 languages. |
+| Writing tools | Expand snippets and date macros, learn vocabulary from undo, manage ignored words and use language-specific typing helpers. |
+| Input methods | Handle supported accents, Shift and AltGr. Finish IME composition before converting a selection. |
+| Desktop integration | Use tray controls, configurable shortcuts, startup options, local statistics and diagnostics. |
+| Privacy | Process text locally with no telemetry. Update checks are optional. Selection commands use the clipboard. |
 
 ## Quick reference
 
@@ -55,36 +72,19 @@ dictionary edits apply immediately.
 | Undo the last correction in the same field | Backspace or Ctrl + Win + Backspace |
 | Pause or resume | Ctrl + Win + K |
 
-## What it does
-
-KeySwitchFix notices when a word or sentence fragment was typed using the wrong
-keyboard layout, replaces it, and switches the target application's layout
-automatically. It works between English and Persian out of the box, and
-supports 30 languages through the tray menu (see
-[Language pairs](#language-pairs)).
-
-| Physical keys | Wrong output | Corrected output |
-| --- | --- | --- |
-| `password` | `حشسسصخقی` | `password` |
-| `sghl` | `sghl` | `سلام` |
-| `;jhf` | `;jhf` | `کتاب` |
-| `nv clhkd ;i` | `nv clhkd ;i` | `در زمانی که` |
-
-Detection is confidence-based: the intended word must exist in the opposite-language dictionary while the text produced by the active layout must not. Proper-prefix guards prevent valid words from being changed while they are still being typed. Unambiguous mistakes are corrected immediately; ambiguous matches are checked after an adaptive typing pause or at Space, Enter, or Tab.
-
 ## Highlights
 
 - Native Win32 C application with no .NET or external runtime
-- Any two languages: English and Persian built in, 14 more as language packs (Arabic, Bulgarian, Dutch, French, German, Greek, Hebrew, Italian, Polish, Portuguese, Russian, Spanish, Turkish, Ukrainian), and a tool to build packs for others
+- 30 supported languages, including 28 bundled language packs and tools to build additional packs
 - Offline spelling correction for Persian and English with Off / Conservative / Balanced / Aggressive levels
 - Half-space (`می‌پرسیدند`) and missing-space (`in the`, `در خانه`) repair
 - Spelling in context: Persian word pairs from Wikipedia and your own phrases pick the repair that fits the sentence
 - Learns your own vocabulary: undo a fix with Backspace and keep typing, and the word is yours across restarts; a word you repair by hand is unlearned as a typo
 - Effective union of 159,852 offline English and Persian spellings
-- 20,000 common and 2,000 frequent entries per language from wordfreq 3.1.1
+- Language packs use ranked vocabulary and supplemental word lists. See [data sources](third-party/README.txt)
 - Works across desktop applications using physical scan-code mapping
 - Supports both Windows **Persian** and **Persian (Standard)** key layouts
-- Corrects clear mistakes while typing, without waiting for Space
+- In two-language mode, clear mistakes can be corrected before Space. Multilingual mode checks words at Space
 - Protects valid longer words with offline prefix dictionaries and an adaptive pause
 - Recognizes common two-key and three-key words using sentence context
 - Re-evaluates the current sentence from its beginning, so later evidence can repair earlier words
@@ -93,7 +93,7 @@ Detection is confidence-based: the intended word must exist in the opposite-lang
 - Undo the latest correction with one plain **Backspace**; `Ctrl + Win + Backspace` remains a fallback
 - Treats Shift+Space as a Persian ZWNJ boundary, so `می‌خواهم` and `کتاب‌ها` are repaired and re-typed exactly
 - Re-arms its keyboard hook automatically if Windows silently detaches it
-- Types the keys itself while an application is slow to switch layouts, or never does, so `standard` never becomes `staدیشقی`; finds the real input window of Store/UWP apps
+- Continues typing through delayed layout switches in supported Windows applications
 - Digits that follow the language (`۱۲۳` in Persian, `123` in English), Persian `؟ ، ؛` after Persian words, Arabic `ي ك` typed as Persian `ی ک`
 - Capitalises English sentences and the lone `i`, without touching code editors
 - Snippets with date and time macros, including the Jalali calendar (`{jdate:long}` → `۲۱ شهریور ۱۴۰۵`)
@@ -165,7 +165,7 @@ Text processing stays local. The optional update check contacts GitHub only when
 - Right-click the tray icon to pause correction, choose **Writing language**, toggle **Fix spelling mistakes**, exclude the app you last typed in, or exit.
 - Press `Ctrl + Win + K` to pause or resume correction from anywhere.
 - Press `Ctrl + Win + X` to clean up the selected text in supported text fields.
-- Press `Ctrl + Win + Z` to convert the selected text to the other keyboard layout (`sghl` ↔ `سلام`).
+- Press `Ctrl + Win + Z` to convert the selected text to the other keyboard layout (`kezboard` → `keyboard`).
 - Type a snippet shortcut (for example `tarikh`) and press Space to expand it; **Edit snippets…** opens the list.
 - Closing the dashboard hides it to the tray; choosing **Exit** stops the program.
 - If Windows Explorer restarts, the tray icon restores itself automatically.
@@ -243,10 +243,3 @@ Use **Windows Settings → Apps → Installed apps → KeySwitchFix → Uninstal
 Application code is released under the [MIT License](LICENSE.txt). Embedded
 dictionary and frequency resources have their respective notices in
 [`third-party/`](third-party/README.txt).
-
-The physical keys for Persian `مثل` also spell valid English `leg`; similarly,
-`of` maps to Persian `خب`. Auto mode uses weighted document language and
-sentence position. A two-key collision is never guessed from frequency alone.
-If Persian should win even for an isolated collision, right-click the tray icon
-and choose **Writing language → Prefer Persian for collisions** (the menu names
-the two languages of your pair).
