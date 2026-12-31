@@ -70,6 +70,18 @@ static int lex_spell(int id,const wchar_t *word,wchar_t *out){
         }
     }
     if(!winner || (second && top-second<100) || (top<400 && second))return 0;
+    /* Preserve unfamiliar inflections and names. A real-word stem plus
+       a different prefix or suffix is poor evidence for a typo. */
+    if(edit_quality(word,winner)!=4){
+        int m=(int)wcslen(winner);
+        if(word[0]!=winner[0] || word[n-1]!=winner[m-1])return 0;
+        if(n!=m){
+            const wchar_t *longer=n>m?word:winner;
+            int j=0;
+            while(word[j] && word[j]==winner[j])++j;
+            if(!j || longer[j]!=longer[j-1])return 0;
+        }
+    }
     wcscpy(out,winner);return 1;
 }
 static int lex_accent(int id,const wchar_t *word,wchar_t *out){

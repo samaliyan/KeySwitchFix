@@ -11,7 +11,7 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## 6.0.0 RC2
+## 6.0.0 RC3
 
 The offline review tool covers 30 languages. Build it with `python tools/build_review.py review.html`. This candidate is unsigned and has outstanding accuracy and native-language review issues. See [the evaluation](docs/V6_FA.md).
 

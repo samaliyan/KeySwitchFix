@@ -177,9 +177,23 @@ static int multi_best(int src,const wchar_t *word,wchar_t *out,int *rank) {
     if(src<0 || !(active_languages&LBITS(src)) || multi_rank(src,word))return -1;
     for(int i=0;i<LANG_COUNT;i++)if((active_languages&LBITS(i)) && multi_read(src,i,word,tmp)){
         int n=multi_rank(i,tmp);
+        /* Do not turn punctuation or leading marks into dictionary hits
+           through a lossy language-specific lookup normalization. */
+        if(n && !ks_is_letter(tmp[0]))continue;
+        if(n && wcspbrk(tmp,L"/\\@#"))continue;
+        /* A character may be produced by several scan codes. Reject a
+           lossy reverse map before ranking it, including AltGr aliases. */
+        if(n || i==13){
+            wchar_t back[KS_MAX_WORD+1];
+            if(!multi_read(i,src,tmp,back) || wcscmp(back,word))continue;
+        }
         if(!n && lex_accent(i,tmp,tmp))n=multi_rank(i,tmp);
-        if(n>score){score=n;best=i;tie=0;wcscpy(out,tmp);}
-        else if(n && n==score && wcscmp(out,tmp))tie=1;
+        if(!n)continue;
+        /* A common (but not frequent) word cannot override a conflicting
+           dictionary reading. A unique frequent reading can break this tie. */
+        if(n==3 && score<3)tie=0;
+        else if(score && (score<3 || n==3) && wcscmp(out,tmp))tie=1;
+        if(n>score){score=n;best=i;wcscpy(out,tmp);}
     }
     *rank=score;
     return tie?-1:best;

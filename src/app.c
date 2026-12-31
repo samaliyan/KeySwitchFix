@@ -4788,7 +4788,8 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     data = (KBDLLHOOKSTRUCT *)lparam;
 #ifndef KS_WIN32SIM
     /* IME and Unicode packet events have no 1:1 physical key history. */
-    if(data->vkCode==VK_PROCESSKEY || data->vkCode==VK_PACKET || data->vkCode==VK_KANA ||
+    if(data->vkCode==VK_IME_ON || data->vkCode==VK_IME_OFF || data->vkCode==VK_MODECHANGE ||
+       data->vkCode==VK_PROCESSKEY || data->vkCode==VK_PACKET || data->vkCode==VK_KANA ||
        data->vkCode==VK_CONVERT || data->vkCode==VK_NONCONVERT){
         if(data->dwExtraInfo!=INPUT_MARKER){
             engine_reset_for_focus();g_word_untrusted=1;offered.pending=0;
@@ -4834,6 +4835,12 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
     }
     if (wparam != WM_KEYDOWN && wparam != WM_SYSKEYDOWN)
         return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
+#ifndef KS_WIN32SIM
+    if(ime_active(GetForegroundWindow())){
+        engine_reset_for_focus();g_word_untrusted=1;offered.pending=0;++g_key_serial;
+        return pass_hook_event(g_keyboard_hook,code,wparam,lparam);
+    }
+#endif
     if (g_cleanup_step==7 && preview_is_current() && (data->vkCode==0x77 || data->vkCode==27) &&
         !shortcut_modifier_down() && !g_shift_down) {
         preview_answer=data->vkCode==0x77?1:-1;
@@ -7882,6 +7889,9 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
             break;
         }
         case WM_HOTKEY:
+#ifndef KS_WIN32SIM
+            if(wparam!=ID_HOTKEY_TOGGLE && ime_active(GetForegroundWindow()))return 0;
+#endif
             if (wparam == ID_HOTKEY_UNDO) {
                 g_undo_timer_ticks = 0;
                 SetTimer(window, ID_TIMER_UNDO, 40, NULL);
@@ -8152,6 +8162,9 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
             if (g_toggle_hotkey_registered) UnregisterHotKey(window, ID_HOTKEY_TOGGLE);
             if (g_cleanup_hotkey_registered) UnregisterHotKey(window, ID_HOTKEY_CLEANUP);
             if (g_convert_hotkey_registered) UnregisterHotKey(window, ID_HOTKEY_CONVERT);
+#ifndef KS_WIN32SIM
+            if (ime_hook) UnhookWinEvent(ime_hook);
+#endif
             if (g_focus_event_hook) UnhookWinEvent(g_focus_event_hook);
             if (g_state_event_hook) UnhookWinEvent(g_state_event_hook);
 #ifndef KS_WIN32SIM
@@ -8402,6 +8415,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     install_hooks();
     /* Focus changes (including between fields of one web page) reset the
        engine and tell it about password fields; see focus_event_proc. */
+#ifndef KS_WIN32SIM
+    ime_hook=SetWinEventHook(EVENT_OBJECT_IME_SHOW,EVENT_OBJECT_IME_CHANGE,NULL,ime_event,
+                             0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
+#endif
     g_focus_event_hook = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, NULL,
                                          focus_event_proc, 0, 0,
                                          WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);

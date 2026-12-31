@@ -1,9 +1,29 @@
 /* Measure the same held-out tokens with every possible source layout.
    Group identical text with unmappable input as multi_read rejects both. */
 static int all_pairs(void){
-    FILE *f=fopen("dist/flores-test.tsv","rb");
+    if(getenv("KSF_FRESH") && benchmark("dist/flores-fresh.tsv",0))return 2;
+    if(!getenv("KSF_FRESH") && benchmark("dist/flores-test.tsv",0))return 2;
+    FILE *f=fopen(getenv("KSF_FRESH")?"dist/flores-fresh.tsv":"dist/flores-test.tsv","rb");
     if(!f)return 2;
     char line[300];
+    FILE *fixtures=fopen("tests/v6_cases.tsv","rb");
+    if(!fixtures)return 2;
+    while(fgets(line,sizeof(line),fixtures)){
+        wchar_t w[300],ans[KS_MAX_WORD+1],*ctx=NULL;
+        if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line,-1,w,300))return 2;
+        wchar_t *dst=wcstok_s(w,L"\t",&ctx);
+        wchar_t *source=wcstok_s(NULL,L"\t",&ctx);
+        int src=source?locale_code(source):-1;
+        wchar_t *raw=wcstok_s(NULL,L"\t",&ctx);
+        wchar_t *expect=wcstok_s(NULL,L"\t\r\n",&ctx);
+        if(!dst || src<0 || !raw || !expect || wcslen(raw)>KS_MAX_WORD)return 2;
+        int rank=0;
+        if(multi_best(src,raw,ans,&rank)<0 || rank<2 || wcscmp(ans,expect)){
+            printf("FIXTURE MISS %ls\n",dst);
+            fclose(fixtures);fclose(f);return 1;
+        }
+    }
+    fclose(fixtures);
     int tally[LANG_COUNT][LANG_COUNT][6]={0},simple[LANG_COUNT][3]={0};
     while(fgets(line,sizeof(line),f)){
         int i=atoi(line);

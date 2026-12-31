@@ -439,6 +439,7 @@ static void start_selection_cleanup(int convert) {
     HWND foreground = GetForegroundWindow();
     if (g_cleanup_step) return;
 #ifndef KS_WIN32SIM
+    if (ime_active(foreground)) return;
     if (!g_mouse_hook || !g_keyboard_hook) {
         set_activity(TR(L"Selection unavailable. Both input hooks must be active."));return;
     }

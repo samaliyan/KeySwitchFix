@@ -41,14 +41,19 @@ def readclip():
             values[f]=x
         return values
     finally:clip.CloseClipboard()
-def fire(w,key):
+def fire(w,key,blocked=False):
     wait(.45)
+    if blocked:
+        activate(w);gui.SetFocus(w);gui.SendMessage(w,0xb1,0,-1)
+        u.NotifyWinEvent(0x8027,ctypes.c_void_p(w),-4,0)
+        wait(.4)
     require(gui.GetForegroundWindow()==w,'Test target not foreground')
     require(not any(api.GetAsyncKeyState(k)&32768 for k in (16,17,18,91,92)),'Modifiers active')
     before=readclip()
     require(before.get(13,'').strip()=='KSF-test','Clipboard changed')
     seq=clip.GetClipboardSequenceNumber()
     require(gui.GetForegroundWindow()==w,'Focus changed')
+    original_text=gui.GetWindowText(w) if blocked else None
     keys=[17,91,ord(key)]
     try:
         for k in keys:
@@ -70,6 +75,10 @@ def fire(w,key):
                 for f,x in before.items():clip.SetClipboardData(f,x)
             finally:clip.CloseClipboard()
         raise RuntimeError('Clipboard not restored automatically')
+    if blocked:
+        print('IME unchanged',gui.GetWindowText(w)==original_text,'clipboard delta',clip.GetClipboardSequenceNumber()-seq,flush=True)
+        require(seq==clip.GetClipboardSequenceNumber(),'Selection copied during IME')
+        return
     if seq==clip.GetClipboardSequenceNumber():
         gui.ShowWindow(find(),5);wait(.7)
         print('Application status:',gui.GetWindowText(gui.GetDlgItem(find(),113)))
@@ -232,6 +241,7 @@ def multilingual():
     try:
         activate(w);gui.SetFocus(w)
         for src in ['ru','en']:
+            activate(w);gui.SetFocus(w)
             groups={lang:entries for lang,entries in cases.items() if entries[0][0]==src}
             text=' '.join(bad for group in groups.values() for _,bad,_ in group)
             result=' '.join(good for group in groups.values() for _,_,good in group)
@@ -241,6 +251,17 @@ def multilingual():
             wait(.15)
             require(u.GetKeyboardLayout(0)==source,'Source layout')
             gui.SetWindowText(w,text);gui.SendMessage(w,0xb1,0,-1)
+            # Deliver actual WinEvents from this isolated editor to the installed app.
+            # The IME window itself is simulated. No composition contents are queried.
+            wait(.4)
+            try:
+                fire(w,'Z',blocked=True)
+                require(gui.GetWindowText(w)==text,'IME text changed')
+            finally:
+                u.NotifyWinEvent(0x8028,ctypes.c_void_p(w),-4,0)
+            print('PASS installed IME inhibition',src,len(groups),flush=True)
+            activate(w);gui.SetFocus(w);gui.SendMessage(w,0xb1,0,-1)
+            require(u.GetKeyboardLayout(0)==source,'Source layout changed during IME')
             fire(w,'Z')
             actual=gui.GetWindowText(w)
             words=iter(actual.split(' '))

@@ -16,11 +16,18 @@ def words(text):
             accum=''
 archive=Path(sys.argv[1])
 print('FLORES-200 sha256',hashlib.sha256(archive.read_bytes()).hexdigest())
-with tarfile.open(archive) as tf, Path('dist/flores-test.tsv').open('w',encoding='utf8') as out:
+fresh='--fresh' in sys.argv
+seen=set()
+if fresh:
+    for row in Path('dist/flores-test.tsv').read_text(encoding='utf8').splitlines():
+        code,word,_=row.split('\t')
+        seen.add((int(code),word))
+dest='dist/flores-fresh.tsv' if fresh else 'dist/flores-test.tsv'
+with tarfile.open(archive) as tf, Path(dest).open('w',encoding='utf8') as out:
     names={m.name.split('/')[-1]:m for m in tf if m.isfile() and m.size<2000000}
     for i,tag in enumerate(codes):
-        data=tf.extractfile(names[tag+'.devtest']).read().decode('utf8')
-        terms=sorted(set(words(data)))
+        data=tf.extractfile(names[tag+('.dev' if fresh else '.devtest')]).read().decode('utf8')
+        terms=sorted(w for w in set(words(data)) if (i,w) not in seen)
         r=random.Random(9206+i)
         assert len(terms)>=1000,(tag,len(terms))
         for j,s in enumerate(r.sample(terms,1000)):

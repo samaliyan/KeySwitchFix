@@ -87,7 +87,7 @@ static int benchmark(const char *path,int stress){
         printf("CORPUS %ls count=%d known=%d spellFP=%d mutated=%d fixed=%d wrongFix=%d mapped=%d restored=%d wrongLayout=%d layoutFP=%d\n",
             locales[i].code,t[0],t[1],t[2],t[3],t[4],t[5],t[6],t[7],t[8],t[9]);
     }
-    if(!stress || getenv("KSF_SOAK"))return 0;
+    if(!stress || getenv("KSF_SOAK") || getenv("KSF_SHORT"))return 0;
     DWORD start=GetTickCount(),last=start;unsigned runs=0;
     snapshot(0,0);
     while(GetTickCount()-start<180000){
@@ -237,19 +237,22 @@ int main(int argc,char **argv){
     if(combine_mark(L'e',spacing_mark(0xb4))==L'é' && combine_mark(L'u',0x308)==L'ü' &&
        combine_mark(L'ο',0x301)==L'ό' && !combine_mark(L'!',0x301))guards++;
     if(composition_layout((HKL)(UINT_PTR)0xe0010411))guards++;
-    for(int q=0;q<4;q++){
-        UINT ev[]={VK_PACKET,VK_PROCESSKEY,VK_CONVERT,VK_NONCONVERT};
+    for(int q=0;q<8;q++){
+        UINT ev[]={VK_PACKET,VK_PROCESSKEY,VK_CONVERT,VK_NONCONVERT,VK_IME_ON,VK_IME_OFF,VK_MODECHANGE,VK_KANA};
         KBDLLHOOKSTRUCT packet={0};packet.vkCode=ev[q];packet.dwExtraInfo=INPUT_MARKER+1;
         g_word_count=3;g_word_untrusted=0;
         if(!keyboard_hook_body(0,WM_KEYDOWN,(LPARAM)&packet) && !g_word_count && g_word_untrusted)guards++;
     }
-    printf("Composition checks %d/6\n",guards);
-    if(guards!=6)fail++;
+    printf("Composition checks %d/10\n",guards);
+    if(guards!=10)fail++;
     DestroyWindow(editor);
     editor=CreateWindowExW(0,L"EDIT",L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE|ES_AUTOHSCROLL,
         80,80,580,105,NULL,NULL,g_instance,NULL);
     if(!editor)return 2;
     SetWindowTextW(editor,L"KeySwitchFix input verification");
+    ime_hook=SetWinEventHook(EVENT_OBJECT_IME_SHOW,EVENT_OBJECT_IME_CHANGE,NULL,ime_event,
+                            GetCurrentProcessId(),GetCurrentThreadId(),WINEVENT_OUTOFCONTEXT);
+    if(!ime_hook)fail++;
     sandbox_editor=editor;
     g_settings.enabled=1;
     ShowWindow(editor,SW_SHOW);SetForegroundWindow(editor);SetFocus(editor);
@@ -264,6 +267,23 @@ int main(int argc,char **argv){
         HKL h=inventory[i].layout;
         if(!h)continue;
         ActivateKeyboardLayout(h,0);
+        int ime_ok=1;
+        for(int phase=0;phase<2;phase++){
+            NotifyWinEvent(phase?EVENT_OBJECT_IME_HIDE:EVENT_OBJECT_IME_SHOW,editor,OBJID_CLIENT,CHILDID_SELF);
+            for(int retry=0;retry<100 && ime_active(editor)==phase;retry++){
+                while(PeekMessageW(&event,NULL,0,0,PM_REMOVE)){TranslateMessage(&event);DispatchMessageW(&event);}
+                Sleep(1);
+            }
+            if(ime_active(editor)==phase)ime_ok=0;
+            if(!phase){
+                KBDLLHOOKSTRUCT key={0};key.vkCode='Q';key.scanCode=16;
+                g_word_count=3;
+                if(keyboard_hook_body(0,WM_KEYDOWN,(LPARAM)&key) || g_word_count || !g_word_untrusted)ime_ok=0;
+                keyboard_hook_body(0,WM_KEYUP,(LPARAM)&key);
+            }
+        }
+        printf("IME events %ls %s\n",locales[i].code,ime_ok?"PASS":"FAIL");
+        if(!ime_ok)fail++;
         KS_SLOT slot=foreground_language(editor);
         if(slot_valid(slot) && locale_code(g_slots[slot].code)==i)bound++;
         engine_reset_for_focus();
@@ -286,6 +306,7 @@ int main(int argc,char **argv){
     }
     printf("Live foreground source matches %d/30\n",bound);
     if(bound!=30 || passed!=30)fail++;
+    if(ime_hook)UnhookWinEvent(ime_hook);
     sandbox_editor=NULL;
     ActivateKeyboardLayout(initial,0);
     for(int j=added_n-1;j>=0;j--)UnloadKeyboardLayout(added[j]);

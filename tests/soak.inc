@@ -45,7 +45,7 @@ static int soak(void){
     }
     fclose(f);
     for(int i=0;i<LANG_COUNT;i++)if(seen[i]!=1000)return 1;
-    const DWORD duration=getenv("KSF_SOAK")?10800000u:30000u;
+    const DWORD duration=getenv("KSF_SOAK")?10800000u:getenv("KSF_SHORT")?300000u:30000u;
     ULONGLONG start=awake_ms(),last=start,prev=start,max_gap=0;
     unsigned rounds=0,failures=0;
     printf("BEGIN SOAK requested_ms=%lu UTC_epoch=%lld\n",duration,(long long)time(NULL));
@@ -70,5 +70,5 @@ static int soak(void){
     snapshot(elapsed,rounds*LANG_COUNT);
     for(int i=0;i<LANG_COUNT;i++)printf("SOAK %ls elapsed_ms=%lu words=%u mismatches=%d\n",locales[i].code,elapsed,rounds,errors[i]);
     printf("END SOAK UTC_epoch=%lld failures=%u max_gap_ms=%llu\n",(long long)time(NULL),failures,max_gap);
-    return failures || elapsed<duration || (duration>30000 && rounds<100000);
+    return failures || elapsed<duration || (duration>=300000 && rounds<(unsigned)(duration/108));
 }

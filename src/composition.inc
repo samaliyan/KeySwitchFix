@@ -38,3 +38,43 @@ static int combining_unit(wchar_t c){
     return (c>=0x300 && c<=0x36f) || (c>=0x1ab0 && c<=0x1aff) ||
            (c>=0x1dc0 && c<=0x1dff) || (c>=0xfe20 && c<=0xfe2f);
 }
+
+/* WinEvents arrive on the message-loop thread. Never attach to a foreign
+   input queue or query the contents of the composition. */
+static HWINEVENTHOOK ime_hook;
+static HWND ime_owner,ime_popup;
+static DWORD ime_thread;
+static int ime_active(HWND foreground){
+    if(!ime_owner)return 0;
+    if(!IsWindow(ime_popup) || GetWindowThreadProcessId(ime_owner,NULL)!=ime_thread){
+        ime_owner=ime_popup=NULL;
+        return 0;
+    }
+    return foreground==ime_owner;
+}
+static void CALLBACK ime_event(HWINEVENTHOOK hook,DWORD event,HWND window,
+        LONG object,LONG child,DWORD thread,DWORD when){
+    (void)hook;(void)object;(void)child;(void)when;
+    if(!window)return;
+    if(event==EVENT_OBJECT_IME_HIDE){
+        if(window!=ime_popup)return;
+        ime_owner=ime_popup=NULL;
+    }else{
+        HWND fg=GetForegroundWindow();
+        DWORD pid=0,owner_pid=0;
+        if(!fg || !IsWindow(window))return;
+        DWORD owner=GetWindowThreadProcessId(fg,&owner_pid);
+        GetWindowThreadProcessId(window,&pid);
+        if(!owner || (thread!=owner && pid!=owner_pid && GetAncestor(window,GA_ROOTOWNER)!=fg))return;
+        if(ime_owner==fg && ime_popup==window)return;
+        ime_owner=fg;ime_popup=window;ime_thread=owner;
+    }
+    ++g_key_serial;
+    offered.pending=0;
+    if(g_engine_depth){
+        g_engine_interrupted=g_engine_key_interrupted=1;
+    }else{
+        engine_reset_for_focus();
+        g_word_untrusted=1;
+    }
+}
