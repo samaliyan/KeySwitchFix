@@ -17,6 +17,7 @@ static DWORD harness_pid(void){return sandbox_editor?0:GetCurrentProcessId();}
 #define GetCurrentProcessId() harness_pid()
 #define SendInput replay
 #define WinMain app_entry
+#define KSF_TEST_MANAGER
 #include "../src/app.c"
 #undef WinMain
 #undef GetCurrentProcessId

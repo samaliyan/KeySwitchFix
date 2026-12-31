@@ -100,7 +100,9 @@ static void profile_action(HWND w,int remove) {
     SetDlgItemTextW(w,630,remove?TR(L"Profile deleted."):TR(L"Profile saved."));
 }
 
+static HWND file_picker_owner;
 static int choose_word_file(HWND w,wchar_t *path,int save) {
+    if(file_picker_owner)w=file_picker_owner;
     OPENFILENAMEW f={0};
     f.lStructSize=sizeof(f);f.hwndOwner=w;f.lpstrFile=path;f.nMaxFile=MAX_PATH;
     f.lpstrFilter=L"Word lists (*.txt)\0*.txt\0";f.lpstrDefExt=L"txt";
@@ -250,7 +252,7 @@ static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if (!diagnostics_mode) memset(why_last,0,sizeof(why_last));
         ++g_settings_generation;
         update_shortcuts_text();
-        EndDialog(w,1);
+        if(IsWindowVisible(w))EndDialog(w,1);
     } else if (id==605) {
         memset(&adaptive,0,sizeof(adaptive));feedback_dirty=1;flush_feedback();
         SetDlgItemTextW(w,630,feedback_dirty?TR(L"Clear failed on disk."):TR(L"Decisions cleared."));

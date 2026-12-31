@@ -25,6 +25,21 @@ main{min-height:0}select{border-radius:8px;padding:5px 9px;background:var(--base
 .chart i{position:relative;min-height:2px}.chart b{position:absolute;bottom:100%;width:100%;text-align:center;font:14px 'Segoe UI'}
 @media(max-width:850px){.shell{display:block}aside{flex-direction:row}.cards{grid-template-columns:1fr}}
 @media(max-width:590px){.hero button{max-width:100%}.hero .demo{width:100%}.chips{grid-template-columns:1fr}.row{gap:8px}.box{padding:12px}main{padding:12px}.actions{max-width:100%}}
+.adv-tabs{gap:7px;margin-block:19px 4px;padding-block:4px}
+.adv-tabs button,.box button.secondary{font-size:14px;line-height:1.45}
+.adv-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.adv-line span{flex:1;min-width:min(170px,100%)}
+.adv-line select{min-width:0;max-width:55%;padding:9px 12px}
+.adv-line select:disabled,.adv-line button:disabled{opacity:.55}
+#advanced-body .box>p{margin:10px 0 16px;color:var(--sub);white-space:pre-line}
+#advanced-body .actions{margin-block:12px;gap:8px}
+#advanced-body .danger{color:#c23249}.dark #advanced-body .danger{color:#ff9ba9}
+#advanced-body .box>button{margin-block-start:12px}
+#advanced-body .field{max-width:100%;min-width:0}
+#words option{padding:4px 10px}#note button{margin-inline-start:6px;color:inherit}
+#advanced-body[inert]{opacity:.75}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+@media(max-width:620px){.adv-line select{max-width:100%;width:100%}.adv-tabs button{font-size:13px;padding:7px 9px}.adv-line span{min-width:95px}}
 </style><div class=app id=app></div><div role=status id=note></div><script>
 const catalog=__DATA__;
 const icons={logo:'M4 8h16l-5-5 M20 16H4l5 5',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20 M12 2q-9 10 0 20 9-10 0-20',type:'M4 5h16v14H4z M7 9h.5m3 0h.5m3 0h.5m3 0h.5 M7 12h.5m3 0h.5m3 0h.5m3 0h.5 M9 15h6',stats:'M4 20V10m8 10V4m8 16v-7',settings:'M3 6h5m4 0h9M8 4h4v4H8zM3 17h10m4 0h4m-8-2h4v4h-4z',moon:'M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z',shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 11l3 3 5-5',app:'M3 4h18v16H3zM3 9h18M6 6.5h.2',pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',arrow:'M3 12h18m-6-6 6 6-6 6',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1'}

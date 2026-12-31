@@ -1,18 +1,19 @@
-/* STA dashboard. No web server, host objects, user text, or remote pages.
-   The bundled document receives a snapshot of non-content settings only. */
+/* Local-only STA dashboard. Advanced settings request their own section
+   on demand, including personal dictionary entries only on My words. */
 #include "WebView2.h"
 static HWND dash;
 /* Queue owned copies on the STA. A window message never contains a pointer. */
-static wchar_t dash_queue[32][200];
+enum { DASH_LIMIT=4096 };
+static wchar_t dash_queue[32][DASH_LIMIT];
 static unsigned dash_read,dash_write;
 static int first_document;
 static ICoreWebView2Controller *ctl;
 static ICoreWebView2 *view;
-static int ready61,classic61;
+static int ready61,web_failed;
 static HMODULE loader;
 static wchar_t loader_path[MAX_PATH];
 static HANDLE loader_file=INVALID_HANDLE_VALUE;
-static void classic_show(int);
+static int pending_page;
 static void dashboard_show(void);
 static int dash_dark;
 static unsigned dash_found;
@@ -74,7 +75,7 @@ static void dash_sync(const wchar_t *status){
         16*!!g_settings.boundary_only+32*!!g_settings.start_with_windows+64*!!lang_notice+128*!!spell_extra;
     stats_touch_day();
     int n=swprintf(text,12000,L"%d|%d|%d|%u|%u|%u|%d|%d|%ld,%ld,%ld,%ld,%ld,%ld",
-        ui_index,dash_dark,bits,configured,dash_found,pair,convert_choice,!!g_keyboard_hook,
+        ui_index,dash_dark,bits,configured,dash_found,pair,g_convert_hotkey_registered?convert_choice:-1,!!g_keyboard_hook,
         (long)g_stats.today_layout,(long)g_stats.today_spelling,(long)(g_stats.total_layout+g_stats.total_spelling),
         (long)g_stats.today_keys,(long)g_stats.days_active,(long)ks_stats_seconds_saved(&g_stats)/60);
     unsigned day=local_day();
@@ -98,8 +99,9 @@ static int dash_command(const wchar_t *cmd){
     if(!wcsncmp(cmd,L"ui ",3)){
         wchar_t *end;
         long i=wcstol(cmd+3,&end,10);
-        if(*end || end==cmd+3 || i<0 || i>=LANG_COUNT || !dash_option(L"UI",i+1))return 0;
-        ui_index=(int)i;
+        if(*end || end==cmd+3 || i< -1 || i>=LANG_COUNT || !dash_option(L"UI",i+1))return 0;
+        ui_index=i<0?locale_id(GetUserDefaultUILanguage()):(int)i;
+        if(ui_index<0)ui_index=0;
         LONG_PTR ex=GetWindowLongPtrW(g_window,GWL_EXSTYLE);
         SetWindowLongPtrW(g_window,GWL_EXSTYLE,locales[i].rtl?ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
         rebuild_for_dpi(g_window,g_monitor_dpi,NULL);
@@ -154,26 +156,39 @@ static void resize_dashboard(void){
         ctl->lpVtbl->NotifyParentWindowPositionChanged(ctl);
     }
 }
+static void runtime_notice(void){
+    MessageBoxW(NULL,L"KeySwitchFix   ·   Microsoft Edge WebView2 Runtime\nhttps://developer.microsoft.com/microsoft-edge/webview2/",
+        TR(L"Settings"),MB_ICONWARNING|MB_OK|MB_SETFOREGROUND);
+}
 static void dash_fallback(void){
 #ifdef KSF_DASH_TEST
     puts("WebView2 fallback");exit(3);
 #endif
-    classic61=1;
+    web_failed=1;
     int visible=dash?IsWindowVisible(dash):1;
     if(dash){KillTimer(dash,2);ShowWindow(dash,SW_HIDE);}
-    if(visible)classic_show(0);
+    if(visible)runtime_notice();
+}
+#include "advanced.inc"
+static void dashboard_route(int page){
+    pending_page=page;
+    dashboard_show();
+    if(ready61 && view){
+        pending_page=0;
+        dash_sync(page==1?L"languages":L"preferences");
+    }
 }
 static void dispatch_dashboard(const wchar_t *cmd){
     const wchar_t *reply=L"";
     if(!wcscmp(cmd,L"ready")){
         ready61=1;KillTimer(dash,2);
         dash_found=multi_detect(0);
-    }else if(!wcscmp(cmd,L"classic")){
-        ShowWindow(dash,SW_HIDE);classic_show(0);return;
-    }else if(!wcscmp(cmd,L"manager") || !wcscmp(cmd,L"studio")){
-        ShowWindow(dash,SW_HIDE);
-        SendMessageW(g_window,WM_COMMAND,*cmd=='m'?850:IDM_STUDIO,0);
-        dashboard_show();return;
+        if(pending_page)reply=pending_page==1?L"languages":L"preferences";
+        pending_page=0;
+    }else if(!wcscmp(cmd,L"hide")){
+        ShowWindow(dash,SW_HIDE);return;
+    }else if(!wcsncmp(cmd,L"adv ",4)){
+        advanced_request(cmd+4);return;
     }else if(!wcscmp(cmd,L"detect")){
         dash_found=multi_detect(0);reply=L"detect";
     }else{
@@ -210,7 +225,7 @@ static LRESULT CALLBACK dash_proc(HWND w,UINT m,WPARAM p,LPARAM l){
         return 0;
     case WM_APP+88:
         if(dash_read!=dash_write){
-            wchar_t copy[200];
+            wchar_t copy[DASH_LIMIT];
             wcscpy(copy,dash_queue[dash_read++%32]);
             dispatch_dashboard(copy);
         }
@@ -233,8 +248,8 @@ static HRESULT STDMETHODCALLTYPE name##_invoke(T *self,A a,B b)
 HANDLER(on_message,ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*){
     (void)self;
     LPWSTR msg=NULL,source=NULL;
-    if(a==view && dash && !classic61 && SUCCEEDED(b->lpVtbl->get_Source(b,&source)) && source && !wcscmp(source,L"about:blank") &&
-       SUCCEEDED(b->lpVtbl->TryGetWebMessageAsString(b,&msg)) && msg && wcslen(msg)<200 &&
+    if(a==view && dash && !web_failed && SUCCEEDED(b->lpVtbl->get_Source(b,&source)) && source && !wcscmp(source,L"about:blank") &&
+       SUCCEEDED(b->lpVtbl->TryGetWebMessageAsString(b,&msg)) && msg && wcslen(msg)<DASH_LIMIT &&
        dash_write-dash_read<32 && PostMessageW(dash,WM_APP+88,0,0))
         wcscpy(dash_queue[dash_write++%32],msg);
     CoTaskMemFree(msg);CoTaskMemFree(source);return S_OK;
@@ -254,7 +269,7 @@ HANDLER(on_popup,ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICor
 }
 HANDLER(on_controller,ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*){
     (void)self;
-    if(!dash || classic61)return S_OK;
+    if(!dash || web_failed)return S_OK;
     if(FAILED(a)||!b){dash_fallback();return S_OK;}
     ctl=b;b->lpVtbl->AddRef(b);
     if(FAILED(b->lpVtbl->get_CoreWebView2(b,&view))||!view){dash_fallback();return S_OK;}
@@ -282,12 +297,12 @@ HANDLER(on_controller,ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
 }
 HANDLER(on_environment,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,HRESULT,ICoreWebView2Environment*){
     (void)self;
-    if(!classic61 && dash && (FAILED(a)||!b||FAILED(b->lpVtbl->CreateCoreWebView2Controller(b,dash,&on_controller))))dash_fallback();
+    if(!web_failed && dash && (FAILED(a)||!b||FAILED(b->lpVtbl->CreateCoreWebView2Controller(b,dash,&on_controller))))dash_fallback();
     return S_OK;
 }
 #undef HANDLER
 static void dashboard_show(void){
-    if(classic61 || !g_com_ready){classic_show(0);return;}
+    if(web_failed || !g_com_ready){runtime_notice();return;}
     if(dash){
         dash_found=multi_detect(0);
         ShowWindow(dash,IsIconic(dash)?SW_RESTORE:SW_SHOW);SetForegroundWindow(dash);
@@ -318,7 +333,7 @@ static void dashboard_show(void){
     if(FAILED(create(NULL,folder,NULL,&on_environment)))dash_fallback();
 }
 static void dashboard_close(void){
-    classic61=1;ready61=0;
+    web_failed=1;ready61=0;
     if(ctl){ctl->lpVtbl->Close(ctl);ctl->lpVtbl->Release(ctl);ctl=NULL;}
     if(view){view->lpVtbl->Release(view);view=NULL;}
     if(dash){DestroyWindow(dash);dash=NULL;}

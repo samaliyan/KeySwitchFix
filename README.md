@@ -15,7 +15,7 @@
 
 Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
 
-The new dashboard uses the installed Microsoft Edge WebView2 Runtime and bundled offline assets. Advanced settings follow the dashboard theme. Setup uses the saved theme or the Windows app theme on first install. The Windows ZIP includes the optional Microsoft installer in `WebView2/`. Run it with internet access only if WebView2 is missing. Use `--classic --show` when starting a new instance to use that window directly. If WebView2 is unavailable, the program attempts the classic fallback. The rest of the application still runs natively. [Testing and build details](docs/V61.md)
+**Development branch.** In this build, Settings → Advanced settings opens seven sections inside the dashboard. Correction, typing, memory, writing preferences, application rules, dictionary tools and diagnostics no longer open a separate settings window. Switches in Correction and Typing take effect immediately. Save exclusions and profiles explicitly, and use Apply options for writing preferences. The tray shortcuts open the same dashboard. WebView2 is required to display settings. The published 6.1.0 downloads below still have the older native settings window. [6.1 test details](docs/V61.md)
 
 ## KeySwitchFix 6.1.0 Stable
 

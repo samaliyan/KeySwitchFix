@@ -16,8 +16,8 @@ def awake():
     return ticks.value / 10_000_000
 
 
-def run(smoke=False):
-    host = Path("dist/qa/longhost.exe").resolve()
+def isolated_host(binary, exercise):
+    host = Path(binary).resolve()
     root = Path(tempfile.mkdtemp(dir=host.parent))
     profile = root / "isolated"
     env = dict(os.environ, LOCALAPPDATA=str(root), KSF_UI_SOAK="1",
@@ -48,17 +48,8 @@ def run(smoke=False):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("crash", lambda _: errors.append("renderer crashed"))
-            start = awake()
-            count = 0
-            while True:
-                matrix(page, True)
-                count += 1
-                assert not errors and proc.poll() is None, errors
-                elapsed = awake() - start
-                print(f"round={count} seconds={elapsed:.1f} checks={count*360}", flush=True)
-                if (smoke and count >= 2) or elapsed >= 10800:
-                    break
-                page.wait_for_timeout(60000)
+            exercise(page, root)
+            assert not errors and proc.poll() is None, errors
     finally:
         (root / "done.signal").touch()
         try:
@@ -68,6 +59,21 @@ def run(smoke=False):
             proc.wait()
             raise
     assert proc.returncode == 0, proc.returncode
+
+
+def run(smoke=False):
+    def exercise(page, root):
+        start = awake()
+        count = 0
+        while True:
+            matrix(page, True)
+            count += 1
+            elapsed = awake() - start
+            print(f"round={count} seconds={elapsed:.1f} checks={count*360}", flush=True)
+            if (smoke and count >= 2) or elapsed >= 10800:
+                break
+            page.wait_for_timeout(60000)
+    isolated_host("dist/qa/longhost.exe", exercise)
     print("PASS WebView2 shutdown smoke test" if smoke else "PASS three hours of WebView2 checks")
 
 

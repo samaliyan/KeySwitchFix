@@ -20,9 +20,9 @@ changes, sentence termination, and unsupported punctuation. The application
 also reads the foreground executable name and keyboard layout to apply
 exclusions and select the correct mapping.
 
-## Dashboard in 6.1
+## Dashboard in the development build
 
-The new dashboard uses the Microsoft Edge WebView2 runtime to display a bundled local document. It receives interface settings, application profile names, keyboard availability and aggregate counters. It does not receive the contents of typed words or the clipboard. Windows and the runtime may maintain their own cache, diagnostics and update traffic. The application stores its dashboard profile under the local KeySwitchFix data directory. The classic settings window is available with `--classic`.
+The dashboard renders a bundled local document in Microsoft Edge WebView2. It receives interface settings, application profile names, keyboard availability and aggregate counters. The My words page requests the personal dictionary locally. Advanced diagnostics can display the current application, the most corrected word and the latest correction if explanation is enabled. The dashboard does not receive clipboard contents or send this data to a server. Windows and WebView2 may maintain their own cache, diagnostics and update traffic. The local WebView2 profile is under the KeySwitchFix Dashboard data folder. The uninstaller's settings cleanup does not currently clear that subfolder.
 
 Theme and quick controls are saved in languages-v6.ini and existing preference files. The statistics file also retains a rotating set of seven days of correction totals. Earlier days without local data display zero. Runtime cache files may remain after uninstalling.
 

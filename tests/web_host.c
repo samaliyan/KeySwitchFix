@@ -9,7 +9,14 @@ int main(void){
     g_instance=GetModuleHandleW(NULL);
     g_com_ready=SUCCEEDED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED));
     InitCommonControls();
-    if(!GetCurrentDirectoryW(MAX_PATH,g_data_directory))return 2;
+    /* Do not run the test with the normal Windows app-data path. */
+    wchar_t cwd[MAX_PATH],local[MAX_PATH];
+    DWORD n=GetCurrentDirectoryW(MAX_PATH,cwd);
+    DWORD m=GetEnvironmentVariableW(L"LOCALAPPDATA",local,MAX_PATH);
+    if(!n || n>=MAX_PATH || !m || m>=MAX_PATH || _wcsicmp(local,cwd))return 2;
+    load_spelling_lexicons();load_settings();
+    if(!g_paths_ok || _wcsnicmp(g_data_directory,local,m) || g_data_directory[m]!=L'\\')return 2;
+    studio_load();
     wcscpy(g_settings.language_first,L"en");wcscpy(g_settings.language_second,L"fa");
     if(!apply_language_pair())return 2;
     g_window=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,840,540,NULL,NULL,g_instance,NULL);

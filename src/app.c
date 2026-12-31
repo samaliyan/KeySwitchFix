@@ -814,6 +814,9 @@ static void load_settings(void) {
 static const wchar_t *g_startup_failure;
 
 static int update_startup_registry(void) {
+#ifdef KSF_DASH_TEST
+    return 1; /* Hook-free WebView tests never change the user's startup entry. */
+#endif
     HKEY key;
     wchar_t executable[MAX_PATH];
     wchar_t command[MAX_PATH + 8];
@@ -7187,6 +7190,9 @@ static void rebuild_for_dpi(HWND window, int monitor_dpi, const RECT *suggested)
     InvalidateRect(window, NULL, TRUE);
 }
 
+#ifndef KS_WIN32SIM
+static void dashboard_show(void);
+#else
 static void center_in_work_area(HWND window) {
     RECT area;
     RECT frame;
@@ -7198,18 +7204,8 @@ static void center_in_work_area(HWND window) {
                  0, 0, SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-#ifndef KS_WIN32SIM
-static void dashboard_show(void);
-#endif
-static void classic_show(int keyboard) {
+static void simulated_window(int keyboard) {
     static int placed;
-#ifndef KS_WIN32SIM
-    if(multi_path[0] && native_dark!=!!GetPrivateProfileIntW(L"Manager",L"Dark",0,multi_path)){
-        DeleteObject(g_brush_white);DeleteObject(g_brush_background);DeleteObject(g_brush_tile);
-        refresh_surface(g_window);
-        RedrawWindow(g_window,NULL,NULL,RDW_INVALIDATE|RDW_ALLCHILDREN);
-    }
-#endif
     /* Centred the first time, and again if its monitor was unplugged. */
     if (!placed || !MonitorFromWindow(g_window, MONITOR_DEFAULTTONULL)) {
         center_in_work_area(g_window);
@@ -7231,9 +7227,10 @@ static void classic_show(int keyboard) {
     SetTimer(g_window, ID_TIMER_STATUS, 1000, NULL);
 }
 
+#endif
 static void show_main_window(void) {
 #ifdef KS_WIN32SIM
-    classic_show(0);
+    simulated_window(0);
 #else
     dashboard_show();
 #endif
@@ -7553,7 +7550,9 @@ static void hide_dashboard(HWND window) {
 #include "feedback_store.inc"
 #include "studio.inc"
 #ifndef KS_WIN32SIM
+#ifdef KSF_TEST_MANAGER
 #include "manager.inc"
+#endif
 #include "dashboard.inc"
 
 #endif
@@ -7830,23 +7829,9 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     open_memory_file();
                     return 0;
 #ifndef KS_WIN32SIM
-
-#ifndef KS_WIN32SIM
-                case 850:{
-                    int previous_ui=ui_index;
-                    DialogBoxParamW(g_instance,MAKEINTRESOURCEW(850),window,manager_proc,0);
-                    if(previous_ui!=ui_index){
-                        LONG_PTR ex=GetWindowLongPtrW(window,GWL_EXSTYLE);
-                        SetWindowLongPtrW(window,GWL_EXSTYLE,locales[ui_index].rtl?
-                            ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
-                        rebuild_for_dpi(window,g_monitor_dpi,NULL);
-                    }
-                    break;
-                }
-#endif
+                case 850:
                 case IDM_STUDIO:
-                    if (DialogBoxParamW(g_instance,MAKEINTRESOURCEW(580),window,studio_proc,0)==-1)
-                        set_activity(TR(L"Could not open writing preferences."));
+                    dashboard_route(id==850?1:6);
                     return 0;
 #endif
                 case IDM_OPEN_MY_WORDS:
@@ -8553,14 +8538,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     update_diagnostics_ui();
 
 #ifndef KS_WIN32SIM
-    dash_init();classic61=command_line_has(L"--classic");
+    dash_init();
 #endif
     show_window = g_first_run || command_line_has(L"--show");
     if (show_window) show_main_window();
     else ShowWindow(g_window, SW_HIDE);
-#ifndef KS_WIN32SIM
-    if(g_first_run && classic61 && g_window)PostMessageW(g_window,WM_COMMAND,850,0);
-#endif
 
 #ifndef KS_WIN32SIM
     LeaveCriticalSection(&engine_lock);
