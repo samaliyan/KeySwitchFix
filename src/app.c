@@ -5,6 +5,7 @@
 #include <oleacc.h>
 #ifndef KS_WIN32SIM
 #include <winhttp.h>
+#include <dwmapi.h>
 #endif
 #include <stdint.h>
 #include <stdio.h>
@@ -26,7 +27,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.0.0"
+#define APP_VERSION L"6.1.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -546,6 +547,10 @@ static KS_VOCAB g_pinned_session;
 static int dictionary_overflow;
 static KS_ADAPT adaptive;
 static int feedback_dirty;
+static int no_layout,no_backspace;
+#ifndef KS_WIN32SIM
+static int lang_notice;
+#endif
 static int suggest_mode, adaptive_mode, diagnostics_mode, smart_selection, persian_edit, mixed_guard;
 static int selection_direction, preview_selection;
 static wchar_t why_last[240];
@@ -860,6 +865,20 @@ static int g_startup_registry_failed;   /* the last save could not set the Run e
 
 /* ---- Statistics persistence ---------------------------------------------- */
 
+#ifndef KS_WIN32SIM
+static unsigned week_count[7],week_date[7];
+static unsigned day_number(SYSTEMTIME st){
+    FILETIME f;
+    if(!SystemTimeToFileTime(&st,&f))return 0;
+    return (unsigned)((((ULONGLONG)f.dwHighDateTime<<32)|f.dwLowDateTime)/864000000000ULL);
+}
+static unsigned local_day(void){SYSTEMTIME now;GetLocalTime(&now);return day_number(now);}
+static void record_day(void){
+    SYSTEMTIME s={0};s.wYear=g_stats.today_year;s.wMonth=g_stats.today_month;s.wDay=g_stats.today_day;
+    unsigned d=day_number(s);
+    if(d){week_date[d%7]=d;week_count[d%7]=g_stats.today_layout+g_stats.today_spelling;}
+}
+#endif
 static void stats_load(void) {
     SYSTEMTIME now;
     memset(&g_stats, 0, sizeof(g_stats));
@@ -873,6 +892,14 @@ static void stats_load(void) {
     g_stats.today_layout = GetPrivateProfileIntW(L"Stats", L"TodayLayout", 0, g_stats_path);
     g_stats.today_spelling = GetPrivateProfileIntW(L"Stats", L"TodaySpelling", 0, g_stats_path);
     g_stats.today_keys = GetPrivateProfileIntW(L"Stats", L"TodayKeys", 0, g_stats_path);
+#ifndef KS_WIN32SIM
+    for(int i=0;i<7;i++){
+        wchar_t k[]={L'D',(wchar_t)('0'+i),0};
+        week_date[i]=GetPrivateProfileIntW(L"Week",k,0,g_stats_path);k[0]='N';
+        week_count[i]=GetPrivateProfileIntW(L"Week",k,0,g_stats_path);
+    }
+    record_day();
+#endif
     GetLocalTime(&now);
     ks_stats_roll_day(&g_stats, now.wYear, now.wMonth, now.wDay);
 }
@@ -897,6 +924,14 @@ static void stats_save(void) {
     WritePrivateProfileStringW(L"Stats", L"TodayMonth", number, g_stats_path);
     swprintf(number, 24, L"%d", g_stats.today_day);
     WritePrivateProfileStringW(L"Stats", L"TodayDay", number, g_stats_path);
+#ifndef KS_WIN32SIM
+    record_day();
+    for(int i=0;i<7;i++){
+        wchar_t k[]={L'D',(wchar_t)('0'+i),0};
+        swprintf(number,24,L"%u",week_date[i]);WritePrivateProfileStringW(L"Week",k,number,g_stats_path);
+        k[0]='N';swprintf(number,24,L"%u",week_count[i]);WritePrivateProfileStringW(L"Week",k,number,g_stats_path);
+    }
+#endif
 }
 
 /* Called on every counted event; rolls the day over at midnight. */
@@ -909,6 +944,9 @@ static void stats_touch_day(void) {
     GetLocalTime(&time);
     if (time.wYear != g_stats.today_year || time.wMonth != g_stats.today_month ||
         time.wDay != g_stats.today_day) {
+#ifndef KS_WIN32SIM
+        record_day();
+#endif
         ks_stats_roll_day(&g_stats, time.wYear, time.wMonth, time.wDay);
         /* Called from the hook too: the file write happens on the window's
            own message, never inside the hook callback. */
@@ -2993,6 +3031,7 @@ static int apply_decision(HWND foreground, const KS_DECISION *decision,
         set_activity(TR(L"Correction skipped in a protected password field."));
         return 0;
     }
+    if (no_layout) return 0;
     if (!allow_decision(foreground,decision,delimiter,delimiter_zwnj,0)) return 0;
     if (!send_replacement(foreground, delete_count, decision->replacement,
                           delimiter, delimiter_zwnj,
@@ -3004,6 +3043,12 @@ static int apply_decision(HWND foreground, const KS_DECISION *decision,
     remember_corrected_word(foreground, decision->target_slot);
     InterlockedIncrement(&g_corrections);
     stats_count_correction(decision->original, 0);
+#ifndef KS_WIN32SIM
+    if(lang_notice && g_window && slot_valid(decision->target_slot)){
+        const wchar_t *code=g_slots[decision->target_slot].code;
+        if(code[0] && code[1])PostMessageW(g_window,WM_APP+89,code[0],code[1]);
+    }
+#endif
     set_activity_pair(TR(L"Corrected"), decision->original, decision->replacement);
     return 1;
 }
@@ -3036,6 +3081,7 @@ static int try_sequence_correction(HWND foreground,
                                    UINT delimiter, int delimiter_zwnj,
                                    KS_SLOT context_language,
                                    int context_strength) {
+    if(no_layout)return 0;
     KS_SEQUENCE_WORD words[KS_MAX_SEQUENCE_WORDS];
     KS_SEQUENCE_RESULT result;
     wchar_t original[KS_MAX_PHRASE_CHARS + 1];
@@ -4870,7 +4916,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam) {
         return pass_hook_event(g_keyboard_hook, code, wparam, lparam);
 
     if (data->vkCode == VK_BACK && !shortcut_modifier_down() &&
-        g_undo.valid && GetForegroundWindow() == g_undo.window &&
+        !no_backspace && g_undo.valid && GetForegroundWindow() == g_undo.window &&
         g_undo.delimiter != VK_RETURN && g_undo.delimiter != VK_TAB &&
         GetTickCount64() - g_undo.created_at <= 5000u) {
         clear_word();
@@ -7135,7 +7181,10 @@ static void center_in_work_area(HWND window) {
                  0, 0, SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-static void show_main_window_by(int keyboard) {
+#ifndef KS_WIN32SIM
+static void dashboard_show(void);
+#endif
+static void classic_show(int keyboard) {
     static int placed;
     /* Centred the first time, and again if its monitor was unplugged. */
     if (!placed || !MonitorFromWindow(g_window, MONITOR_DEFAULTTONULL)) {
@@ -7159,7 +7208,11 @@ static void show_main_window_by(int keyboard) {
 }
 
 static void show_main_window(void) {
-    show_main_window_by(0);
+#ifdef KS_WIN32SIM
+    classic_show(0);
+#else
+    dashboard_show();
+#endif
 }
 
 /* ---- Painting ------------------------------------------------------------ */
@@ -7477,6 +7530,8 @@ static void hide_dashboard(HWND window) {
 #include "studio.inc"
 #ifndef KS_WIN32SIM
 #include "manager.inc"
+#include "dashboard.inc"
+
 #endif
 
 
@@ -8043,6 +8098,14 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                 run_focus_query();
             }
             return 0;
+#ifndef KS_WIN32SIM
+        case WM_APP+89:{
+            wchar_t code[]={(wchar_t)wparam,(wchar_t)lparam,0};
+            int i=locale_code(code);
+            if(i>=0)show_balloon(APP_NAME,locales[i].label[0]);
+            return 0;
+        }
+#endif
         case WM_APP_SAVE_STATS:
             stats_save();
             memory_save();
@@ -8098,7 +8161,7 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                     show_main_window();
                     break;
                 case NIN_KEYSELECT:
-                    show_main_window_by(1);
+                    show_main_window();
                     break;
                 case WM_CONTEXTMENU:
                     /* Version 4: the anchor (mouse or keyboard) is in wparam. */
@@ -8461,11 +8524,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     add_tray_icon();
     update_diagnostics_ui();
 
+#ifndef KS_WIN32SIM
+    dash_init();classic61=command_line_has(L"--classic");
+#endif
     show_window = g_first_run || command_line_has(L"--show");
     if (show_window) show_main_window();
     else ShowWindow(g_window, SW_HIDE);
 #ifndef KS_WIN32SIM
-    if(g_first_run && g_window)PostMessageW(g_window,WM_COMMAND,850,0);
+    if(g_first_run && classic61 && g_window)PostMessageW(g_window,WM_COMMAND,850,0);
 #endif
 
 #ifndef KS_WIN32SIM
@@ -8478,6 +8544,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         DispatchMessageW(&message);
     }
 #ifndef KS_WIN32SIM
+    dashboard_close();
     drain_settings();
     DeleteCriticalSection(&engine_lock);
 #endif

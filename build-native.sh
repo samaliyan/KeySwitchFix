@@ -51,6 +51,7 @@ fi
 
 python3 tools/generate_domain_words.py
 python3 tools/ui.py --check
+python3 tools/dashboard.py --check
 python3 tests/verify_metadata.py
 
 # Language packs (tools/build_language_pack.py, wordfreq 3.1.1), bundled

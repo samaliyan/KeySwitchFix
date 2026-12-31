@@ -20,6 +20,12 @@ changes, sentence termination, and unsupported punctuation. The application
 also reads the foreground executable name and keyboard layout to apply
 exclusions and select the correct mapping.
 
+## Dashboard in 6.1
+
+The new dashboard uses the Microsoft Edge WebView2 runtime to display a bundled local document. It receives interface settings, application profile names, keyboard availability and aggregate counters. It does not receive the contents of typed words or the clipboard. Windows and the runtime may maintain their own cache, diagnostics and update traffic. The application stores its dashboard profile under the local KeySwitchFix data directory. The classic settings window is available with `--classic`.
+
+Theme and quick controls are saved in languages-v6.ini and existing preference files. The statistics file also retains a rotating set of seven days of correction totals. Earlier days without local data display zero. Runtime cache files may remain after uninstalling.
+
 ## The optional update check
 
 [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to requests sent to GitHub.

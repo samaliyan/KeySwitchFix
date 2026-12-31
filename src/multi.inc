@@ -222,7 +222,7 @@ static int multi_boundary(HWND w,UINT key) {
     tokens_to_language(g_word,g_word_count,src,d.original);
     if(ks_technical(d.original) || slot_word_known(src,d.original) ||
         ks_ignore_list_contains(&g_spelling_ignore,d.original))return 0;
-    int dst=multi_best(id,d.original,d.replacement,&rank);
+    int dst=no_layout?-1:multi_best(id,d.original,d.replacement,&rank);
     d.source_slot=src;d.key_count=g_word_count;d.should_correct=1;
     if(dst>=0 && rank>=2 && g_word_count>=4){
         d.target_slot=KS_OTHER_SLOT(src);d.confidence=rank==3?94:78;

@@ -119,6 +119,7 @@ if ($wideStale -and !$UseBundledData) {
 Step "Metadata verification"
 Run $python @("tools\generate_domain_words.py")
 Run $python @("tools\ui.py","--check")
+Run $python @("tools\dashboard.py","--check")
 Run $python @("tests\verify_metadata.py")
 
 # --- language packs (wordfreq) ----------------------------------------------

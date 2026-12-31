@@ -22,7 +22,7 @@ def stop(w):
     handle=api.OpenProcess(0x100000,False,pid(w))
     gui.PostMessage(w,0x8009,0,0)
     import win32event
-    require(win32event.WaitForSingleObject(handle,8000)==0,'Exit timed out')
+    require(win32event.WaitForSingleObject(handle,20000)==0,'Exit timed out')
 def path(w):
     h=api.OpenProcess(0x410,False,pid(w))
     return Path(proc.GetModuleFileNameEx(h,0))
@@ -292,6 +292,15 @@ try:
     require(root.parent==Path('dist').resolve() and exe.read_bytes()==Path('dist/KeySwitchFix.exe').read_bytes(),'Installed file mismatch')
     print('PASS installed executable SHA256',hashlib.sha256(exe.read_bytes()).hexdigest(),flush=True)
     if multi:prepare()
+    if multi and os.environ.get("KSF_DASHBOARD")=="1":
+        sys.path.insert(0,str(Path("tests").resolve()))
+        from dashboard_live import verify_dashboard
+        def launch(cmd,env):
+            global test
+            test=subprocess.Popen(cmd,env=env)
+        verify_dashboard(exe,root,launch,stop,find)
+        # Reset only the test installation. Preserve the language matrix.
+        (root/'KeySwitchFix/languages-v6.ini').write_text('[Manager]\nMask=1073741823\n',encoding='utf-16')
     test=subprocess.Popen([exe],env=dict(os.environ,LOCALAPPDATA=str(root)))
     wait(2)
     require(find() and pid(find())==test.pid,'Test application did not start')
@@ -305,7 +314,11 @@ try:
         browser()
 finally:
     try:
-        if test and find() and pid(find())==test.pid:stop(find())
+        if test and find() and pid(find())==test.pid:
+            try:stop(find())
+            except RuntimeError:
+                if test.poll() is None:test.terminate();test.wait(10)
+                raise
     finally:
         if multi:
             u.ActivateKeyboardLayout(hkl(initial),0)

@@ -1,0 +1,329 @@
+/* STA dashboard. No web server, host objects, user text, or remote pages.
+   The bundled document receives a snapshot of non-content settings only. */
+#include "WebView2.h"
+static HWND dash;
+/* Queue owned copies on the STA. A window message never contains a pointer. */
+static wchar_t dash_queue[32][200];
+static unsigned dash_read,dash_write;
+static int first_document;
+static ICoreWebView2Controller *ctl;
+static ICoreWebView2 *view;
+static int ready61,classic61;
+static HMODULE loader;
+static wchar_t loader_path[MAX_PATH];
+static HANDLE loader_file=INVALID_HANDLE_VALUE;
+static void classic_show(int);
+static void dashboard_show(void);
+static int dash_dark;
+static unsigned dash_found;
+static const void *ui_resource(int id,DWORD *n){
+    HRSRC r=FindResourceW(g_instance,MAKEINTRESOURCEW(id),RT_RCDATA);
+    if(!r)return NULL;
+    *n=SizeofResource(g_instance,r);
+    return LockResource(LoadResource(g_instance,r));
+}
+/* Keep the verified copy locked until process exit. Use an absolute path,
+   exclusive creation and system-only dependency resolution. */
+static int load_web_loader(void){
+    if(loader)return 1;
+    DWORD size=0,n=0;
+    const void *bytes=ui_resource(223,&size);
+    if(!bytes || !size || !g_data_directory[0])return 0;
+    CreateDirectoryW(g_data_directory,NULL);
+    wchar_t name[80];
+    swprintf(name,80,L"dashboard-%lu-%llu.dll",GetCurrentProcessId(),GetTickCount64());
+    if(!path_join(loader_path,MAX_PATH,g_data_directory,L"\\",name))return 0;
+    HANDLE file=CreateFileW(loader_path,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(file==INVALID_HANDLE_VALUE){loader_path[0]=0;return 0;}
+    int ok=WriteFile(file,bytes,size,&n,NULL) && n==size;
+    CloseHandle(file);
+    if(!ok)return 0;
+    loader_file=CreateFileW(loader_path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(loader_file==INVALID_HANDLE_VALUE || GetFileSize(loader_file,NULL)!=size)return 0;
+    void *check=HeapAlloc(GetProcessHeap(),0,size);
+    if(!check)return 0;
+    ok=ReadFile(loader_file,check,size,&n,NULL) && n==size && !memcmp(check,bytes,size);
+    HeapFree(GetProcessHeap(),0,check);
+    if(!ok)return 0;
+    loader=LoadLibraryExW(loader_path,NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    return loader!=NULL;
+}
+static int dash_option(const wchar_t *key,int value){
+    if(!multi_path[0])return 0;
+    CreateDirectoryW(g_data_directory,NULL);
+    ks_ensure_unicode_ini(multi_path);
+    wchar_t s[32];swprintf(s,32,L"%d",value);
+    return WritePrivateProfileStringW(L"Manager",key,s,multi_path);
+}
+static void dash_init(void){
+    dash_dark=GetPrivateProfileIntW(L"Manager",L"Dark",0,multi_path)!=0;
+    no_layout=GetPrivateProfileIntW(L"Manager",L"NoLayout",0,multi_path)!=0;
+    no_backspace=GetPrivateProfileIntW(L"Manager",L"NoBackspace",0,multi_path)!=0;
+    lang_notice=GetPrivateProfileIntW(L"Manager",L"Notify",0,multi_path)!=0;
+}
+static void dash_sync(const wchar_t *status){
+    if(!view || !ready61)return;
+    wchar_t text[12000];
+    EnterCriticalSection(&engine_lock);
+    unsigned pair=0;
+    for(int i=1;i<=2;i++){
+        int id=locale_code(borrowed?original_pair[i].code:g_slots[i].code);
+        if(id>=0)pair|=LBITS(id);
+    }
+    int bits=!!g_settings.enabled+2*!no_layout+4*!!suggest_mode+8*!no_backspace+
+        16*!!g_settings.boundary_only+32*!!g_settings.start_with_windows+64*!!lang_notice+128*!!spell_extra;
+    stats_touch_day();
+    int n=swprintf(text,12000,L"%d|%d|%d|%u|%u|%u|%d|%d|%ld,%ld,%ld,%ld,%ld,%ld",
+        ui_index,dash_dark,bits,configured,dash_found,pair,convert_choice,!!g_keyboard_hook,
+        (long)g_stats.today_layout,(long)g_stats.today_spelling,(long)(g_stats.total_layout+g_stats.total_spelling),
+        (long)g_stats.today_keys,(long)g_stats.days_active,(long)ks_stats_seconds_saved(&g_stats)/60);
+    unsigned day=local_day();
+    for(unsigned j=6;j>0;j--){
+        unsigned d=day-j,k=d%7;
+        n+=swprintf(text+n,12000-n,L",%u",week_date[k]==d?week_count[k]:0);
+    }
+    n+=swprintf(text+n,12000-n,L",%u|",(unsigned)(g_stats.today_layout+g_stats.today_spelling));
+    for(int i=0;i<set_count;i++)if(!wcspbrk(sets[i].app,L"|;="))
+        n+=swprintf(text+n,12000-n,L"%ls=%u;",sets[i].app,sets[i].mask);
+    swprintf(text+n,12000-n,L"|%ls",status);
+    LeaveCriticalSection(&engine_lock);
+    view->lpVtbl->PostWebMessageAsString(view,text);
+}
+static int dash_command(const wchar_t *cmd){
+    if(!wcscmp(cmd,L"dark")){
+        if(!dash_option(L"Dark",!dash_dark))return 0;
+        dash_dark=!dash_dark;
+        BOOL dark=dash_dark;DwmSetWindowAttribute(dash,20,&dark,sizeof(dark));return 1;
+    }
+    if(!wcsncmp(cmd,L"ui ",3)){
+        wchar_t *end;
+        long i=wcstol(cmd+3,&end,10);
+        if(*end || end==cmd+3 || i<0 || i>=LANG_COUNT || !dash_option(L"UI",i+1))return 0;
+        ui_index=(int)i;
+        LONG_PTR ex=GetWindowLongPtrW(g_window,GWL_EXSTYLE);
+        SetWindowLongPtrW(g_window,GWL_EXSTYLE,locales[i].rtl?ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
+        rebuild_for_dpi(g_window,g_monitor_dpi,NULL);
+        return 1;
+    }
+    if(!wcsncmp(cmd,L"mask ",5)){
+        wchar_t *end;
+        unsigned mask=wcstoul(cmd+5,&end,10);
+        if(end==cmd+5 || mask>0x3fffffff || (*end && *end!=L' '))return 0;
+        const wchar_t *app=*end?end+1:L"";
+        size_t len=wcslen(app);
+        if(*end && (len<=4 || len>127 || app[0]==' ' || wcspbrk(app,L"=[]\\/;|\r\n:*?\"<>") ||
+            _wcsicmp(app+len-4,L".exe")))return 0;
+        if(len && set_count>=64){
+            int i=0;while(i<set_count&&_wcsicmp(sets[i].app,app))i++;
+            if(i==set_count)return 0;
+        }
+        dash_found=multi_detect(0);
+        unsigned enabled=mask&dash_found;
+        if(mask && !(enabled&(enabled-1)))return 0;
+        wchar_t old[32],value[32];
+        const wchar_t *section=len?L"Apps":L"Manager",*key=len?app:L"Mask";
+        CreateDirectoryW(g_data_directory,NULL);ks_ensure_unicode_ini(multi_path);
+        GetPrivateProfileStringW(section,key,L"",old,32,multi_path);
+        swprintf(value,32,L"%u",mask);
+        if(!WritePrivateProfileStringW(section,key,mask?value:NULL,multi_path))return 0;
+        engine_reset_for_focus();offered.pending=0;multi_load();
+        if(mask && (multi_for(app)!=mask || (available&enabled)!=enabled)){
+            WritePrivateProfileStringW(section,key,*old?old:NULL,multi_path);multi_load();return 0;
+        }
+        update_controls_from_settings();return 1;
+    }
+    if(wcslen(cmd)!=8 || wcsncmp(cmd,L"toggle ",7))return 0;
+    engine_reset_for_focus();offered.pending=0;
+    switch(cmd[7]){
+    case '0':toggle_enabled(0);return 1;
+    case '1':if(!dash_option(L"NoLayout",!no_layout))return 0;no_layout=!no_layout;return 1;
+    case '2':suggest_mode=!suggest_mode;if(!studio_save()){suggest_mode=!suggest_mode;return 0;}return 1;
+    case '3':if(!dash_option(L"NoBackspace",!no_backspace))return 0;no_backspace=!no_backspace;return 1;
+    case '4':g_settings.boundary_only=!g_settings.boundary_only;break;
+    case '5':g_settings.start_with_windows=!g_settings.start_with_windows;break;
+    case '6':if(!dash_option(L"Notify",!lang_notice))return 0;lang_notice=!lang_notice;return 1;
+    case '7':if(!dash_option(L"Spell",!spell_extra))return 0;spell_extra=!spell_extra;return 1;
+    default:return 0;
+    }
+    int ok=save_settings();update_controls_from_settings();return ok && !g_startup_registry_failed;
+}
+
+static void resize_dashboard(void){
+    if(ctl && dash){
+        RECT r;GetClientRect(dash,&r);ctl->lpVtbl->put_Bounds(ctl,r);
+        ctl->lpVtbl->NotifyParentWindowPositionChanged(ctl);
+    }
+}
+static void dash_fallback(void){
+#ifdef KSF_DASH_TEST
+    puts("WebView2 fallback");exit(3);
+#endif
+    classic61=1;
+    int visible=dash?IsWindowVisible(dash):1;
+    if(dash){KillTimer(dash,2);ShowWindow(dash,SW_HIDE);}
+    if(visible)classic_show(0);
+}
+static void dispatch_dashboard(const wchar_t *cmd){
+    const wchar_t *reply=L"";
+    if(!wcscmp(cmd,L"ready")){
+        ready61=1;KillTimer(dash,2);
+        dash_found=multi_detect(0);
+    }else if(!wcscmp(cmd,L"classic")){
+        ShowWindow(dash,SW_HIDE);classic_show(0);return;
+    }else if(!wcscmp(cmd,L"manager") || !wcscmp(cmd,L"studio")){
+        ShowWindow(dash,SW_HIDE);
+        SendMessageW(g_window,WM_COMMAND,*cmd=='m'?850:IDM_STUDIO,0);
+        dashboard_show();return;
+    }else if(!wcscmp(cmd,L"detect")){
+        dash_found=multi_detect(0);reply=L"detect";
+    }else{
+        EnterCriticalSection(&engine_lock);
+        resync_after_contention();
+        if(!dash_command(cmd))reply=L"error";
+        else if(!wcsncmp(cmd,L"mask ",5))reply=L"mask";
+        LeaveCriticalSection(&engine_lock);
+    }
+    dash_sync(reply);
+}
+static LRESULT CALLBACK dash_proc(HWND w,UINT m,WPARAM p,LPARAM l){
+    switch(m){
+    case WM_CLOSE:ShowWindow(w,SW_HIDE);return 0;
+    case WM_SIZE:case WM_MOVE:resize_dashboard();return 0;
+    case WM_DPICHANGED:{
+        RECT *r=(RECT*)l;
+        SetWindowPos(w,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);
+        return 0;
+    }
+    case WM_GETMINMAXINFO:{
+        MINMAXINFO *mm=(MINMAXINFO*)l;mm->ptMinTrackSize.x=410;mm->ptMinTrackSize.y=380;return 0;
+    }
+    case WM_SETFOCUS:
+        if(ctl)ctl->lpVtbl->MoveFocus(ctl,COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        return 0;
+    case WM_SHOWWINDOW:
+        if(ctl)ctl->lpVtbl->put_IsVisible(ctl,(BOOL)p);
+        if(p)SetTimer(w,1,3000,NULL);else KillTimer(w,1);
+        return 0;
+    case WM_TIMER:
+        if(p==2 && !ready61){dash_fallback();return 0;}
+        if(p==1 && IsWindowVisible(w))dash_sync(L"tick");
+        return 0;
+    case WM_APP+88:
+        if(dash_read!=dash_write){
+            wchar_t copy[200];
+            wcscpy(copy,dash_queue[dash_read++%32]);
+            dispatch_dashboard(copy);
+        }
+        return 0;
+    }
+    return DefWindowProcW(w,m,p,l);
+}
+/* Process-lifetime COM handlers. WebView callbacks never open modal dialogs. */
+#define HANDLER(name,T,A,B) \
+static HRESULT STDMETHODCALLTYPE name##_qi(T *self,REFIID id,void **out){ \
+    if(!out)return E_POINTER;*out=NULL; \
+    static const GUID unknown={0,0,0,{0xc0,0,0,0,0,0,0,0x46}}; \
+    if(!IsEqualGUID(id,&unknown)&&!IsEqualGUID(id,&IID_##T))return E_NOINTERFACE; \
+    *out=self;return S_OK; } \
+static ULONG STDMETHODCALLTYPE name##_ref(T *self){(void)self;return 2;} \
+static HRESULT STDMETHODCALLTYPE name##_invoke(T*,A,B); \
+static T##Vtbl name##_vt={name##_qi,name##_ref,name##_ref,name##_invoke}; \
+static T name={&name##_vt}; \
+static HRESULT STDMETHODCALLTYPE name##_invoke(T *self,A a,B b)
+HANDLER(on_message,ICoreWebView2WebMessageReceivedEventHandler,ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs*){
+    (void)self;
+    LPWSTR msg=NULL,source=NULL;
+    if(a==view && dash && !classic61 && SUCCEEDED(b->lpVtbl->get_Source(b,&source)) && source && !wcscmp(source,L"about:blank") &&
+       SUCCEEDED(b->lpVtbl->TryGetWebMessageAsString(b,&msg)) && msg && wcslen(msg)<200 &&
+       dash_write-dash_read<32 && PostMessageW(dash,WM_APP+88,0,0))
+        wcscpy(dash_queue[dash_write++%32],msg);
+    CoTaskMemFree(msg);CoTaskMemFree(source);return S_OK;
+}
+HANDLER(on_navigation,ICoreWebView2NavigationStartingEventHandler,ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs*){
+    (void)self;(void)a;LPWSTR uri=NULL;
+    /* NavigateToString reports a data URI during navigation and about:blank
+       as the committed origin. Permit just our initial inline document. */
+    if(!first_document || FAILED(b->lpVtbl->get_Uri(b,&uri)) || !uri ||
+       (wcscmp(uri,L"about:blank") && wcsncmp(uri,L"data:text/html",14)))
+        b->lpVtbl->put_Cancel(b,TRUE);
+    first_document=0;
+    CoTaskMemFree(uri);return S_OK;
+}
+HANDLER(on_popup,ICoreWebView2NewWindowRequestedEventHandler,ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs*){
+    (void)self;(void)a;b->lpVtbl->put_Handled(b,TRUE);return S_OK;
+}
+HANDLER(on_controller,ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*){
+    (void)self;
+    if(!dash || classic61)return S_OK;
+    if(FAILED(a)||!b){dash_fallback();return S_OK;}
+    ctl=b;b->lpVtbl->AddRef(b);
+    if(FAILED(b->lpVtbl->get_CoreWebView2(b,&view))||!view){dash_fallback();return S_OK;}
+    ICoreWebView2Settings *s=NULL;
+    if(SUCCEEDED(view->lpVtbl->get_Settings(view,&s))){
+        s->lpVtbl->put_AreDevToolsEnabled(s,FALSE);
+        s->lpVtbl->put_AreDefaultContextMenusEnabled(s,FALSE);
+        s->lpVtbl->put_AreHostObjectsAllowed(s,FALSE);
+        s->lpVtbl->put_IsStatusBarEnabled(s,FALSE);
+        s->lpVtbl->Release(s);
+    }
+    EventRegistrationToken token;
+    if(FAILED(view->lpVtbl->add_NavigationStarting(view,&on_navigation,&token)) ||
+       FAILED(view->lpVtbl->add_NewWindowRequested(view,&on_popup,&token)) ||
+       FAILED(view->lpVtbl->add_WebMessageReceived(view,&on_message,&token))){dash_fallback();return S_OK;}
+    resize_dashboard();
+    b->lpVtbl->put_IsVisible(b,IsWindowVisible(dash));
+    first_document=1;
+    DWORD n=0;const char *html=ui_resource(222,&n);
+    wchar_t *doc=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,(n+1)*sizeof(wchar_t));
+    if(!doc || !html || !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,html,n,doc,n) ||
+       FAILED(view->lpVtbl->NavigateToString(view,doc)))dash_fallback();
+    if(doc)HeapFree(GetProcessHeap(),0,doc);
+    return S_OK;
+}
+HANDLER(on_environment,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,HRESULT,ICoreWebView2Environment*){
+    (void)self;
+    if(!classic61 && dash && (FAILED(a)||!b||FAILED(b->lpVtbl->CreateCoreWebView2Controller(b,dash,&on_controller))))dash_fallback();
+    return S_OK;
+}
+#undef HANDLER
+static void dashboard_show(void){
+    if(classic61 || !g_com_ready){classic_show(0);return;}
+    if(dash){
+        dash_found=multi_detect(0);
+        ShowWindow(dash,IsIconic(dash)?SW_RESTORE:SW_SHOW);SetForegroundWindow(dash);
+        dash_sync(L"");return;
+    }
+    if(!load_web_loader()){dash_fallback();return;}
+    typedef HRESULT (WINAPI *CreateEnvironment)(LPCWSTR,LPCWSTR,ICoreWebView2EnvironmentOptions*,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
+    CreateEnvironment create=(CreateEnvironment)(void*)GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions");
+    wchar_t folder[MAX_PATH];
+    if(!create || !path_join(folder,MAX_PATH,g_data_directory,L"\\",L"Dashboard")){dash_fallback();return;}
+    WNDCLASSW c={0};c.lpfnWndProc=dash_proc;c.hInstance=g_instance;c.lpszClassName=L"KeySwitchFix.Dashboard.61";
+    c.hIcon=LoadIconW(g_instance,MAKEINTRESOURCEW(IDI_APP));c.hCursor=LoadCursorW(NULL,IDC_ARROW);
+    c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
+    if(!RegisterClassW(&c)){dash_fallback();return;}
+    RECT area;work_area_for(NULL,&area);
+    int width=min(area.right-area.left,scale(1066)),height=min(area.bottom-area.top,scale(800));
+    dash=CreateWindowExW(WS_EX_APPWINDOW,c.lpszClassName,L"KeySwitchFix " APP_VERSION,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+        (area.right+area.left-width)/2,(area.bottom+area.top-height)/2,width,height,NULL,NULL,g_instance,NULL);
+    if(!dash){dash_fallback();return;}
+    BOOL dark=dash_dark;DwmSetWindowAttribute(dash,20,&dark,sizeof(dark));
+#ifdef KSF_DASH_TEST
+    SetWindowPos(dash,NULL,-20000,-20000,1050,780,SWP_NOACTIVATE|SWP_NOZORDER);
+    ShowWindow(dash,SW_SHOWNOACTIVATE);
+#else
+    ShowWindow(dash,SW_SHOWNORMAL);SetForegroundWindow(dash);
+#endif
+    SetTimer(dash,2,20000,NULL);
+    if(FAILED(create(NULL,folder,NULL,&on_environment)))dash_fallback();
+}
+static void dashboard_close(void){
+    classic61=1;ready61=0;
+    if(ctl){ctl->lpVtbl->Close(ctl);ctl->lpVtbl->Release(ctl);ctl=NULL;}
+    if(view){view->lpVtbl->Release(view);view=NULL;}
+    if(dash){DestroyWindow(dash);dash=NULL;}
+    if(loader_file!=INVALID_HANDLE_VALUE)CloseHandle(loader_file);
+    if(loader)FreeLibrary(loader);
+    if(loader_path[0])DeleteFileW(loader_path);
+}
+

@@ -61,3 +61,9 @@ wordfreq, FrequencyWords and Wikipedia sources. This resource is also
 distributed under CC BY-SA 4.0. See tools/build_lexicon.py to regenerate.
 The extended UI catalogs include machine translations by Google Translate
 with subsequent edits. No translation service runs in the application.
+
+Microsoft.Web.WebView2 1.0.2903.40
+Source: https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40
+The x64 WebView2Loader.dll is embedded as resources/webview2-loader.bin.
+src/WebView2.h includes the event token definition for MinGW and omits
+the MSVC-only large-file pragma. See WebView2-LICENSE.txt.

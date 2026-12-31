@@ -1,3 +1,7 @@
+## [6.1.0] - Unreleased
+
+- Add a localized, offline dashboard with dark mode and per-app keyboard selection.
+
 ## [6.0.0] — Release candidate
 
 - Select enabled Windows keyboard layouts and language sets per executable. Keep existing two-language settings as the default after upgrade.
