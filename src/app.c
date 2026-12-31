@@ -5948,19 +5948,28 @@ static void show_tray_menu(int x, int y) {
 #define IDC_TYPING_IN 164
 #define IDC_SHORTCUTS 165
 
-static const COLORREF UI_HEADER_TOP = RGB(22, 34, 66);
-static const COLORREF UI_HEADER_BOTTOM = RGB(44, 72, 132);
-static const COLORREF UI_BACKGROUND = RGB(245, 247, 251);
-static const COLORREF UI_CARD_BORDER = RGB(222, 228, 238);
-static const COLORREF UI_TEXT = RGB(33, 43, 64);
-static const COLORREF UI_MUTED = RGB(88, 99, 122);
-static const COLORREF UI_ACCENT = RGB(62, 96, 214);
-static const COLORREF UI_GREEN = RGB(30, 150, 100);
-static const COLORREF UI_AMBER = RGB(196, 120, 20);
-static const COLORREF UI_RED = RGB(196, 60, 60);
-static const COLORREF UI_GREY = RGB(128, 138, 156);
-static const COLORREF UI_TILE = RGB(238, 243, 252);
-static const COLORREF UI_SLATE = RGB(84, 101, 138);
+#ifndef KS_WIN32SIM
+#include "native_theme.inc"
+#else
+static int native_dark;
+#define PAPER RGB(255,255,255)
+#define INK RGB(23,36,64)
+#define SOFT RGB(238,239,255)
+#define BRAND RGB(80,82,206)
+#endif
+#define UI_HEADER_TOP RGB(49,40,135)
+#define UI_HEADER_BOTTOM RGB(100,100,232)
+#define UI_BACKGROUND (native_dark?RGB(20,31,51):RGB(246,248,252))
+#define UI_CARD_BORDER (native_dark?RGB(50,67,94):RGB(225,231,239))
+#define UI_TEXT INK
+#define UI_MUTED (native_dark?RGB(175,190,215):RGB(87,104,130))
+#define UI_ACCENT (native_dark?RGB(186,186,255):BRAND)
+#define UI_GREEN RGB(15,130,102)
+#define UI_AMBER RGB(196,120,20)
+#define UI_RED (native_dark?RGB(255,155,155):RGB(183,44,60))
+#define UI_GREY (native_dark?RGB(157,171,192):RGB(108,118,136))
+#define UI_TILE SOFT
+#define UI_SLATE BRAND
 
 static HBRUSH g_brush_tile;
 static HWND g_tile_values[UI_TILE_COUNT];
@@ -6853,6 +6862,16 @@ static void subclass_buttons(HWND window) {
     }
 }
 
+static void refresh_surface(HWND window) {
+#ifndef KS_WIN32SIM
+    native_palette(window,multi_path[0] && GetPrivateProfileIntW(L"Manager",L"Dark",0,multi_path));
+#else
+    (void)window;
+#endif
+    g_brush_white = CreateSolidBrush(PAPER);
+    g_brush_background = CreateSolidBrush(UI_BACKGROUND);
+    g_brush_tile = CreateSolidBrush(UI_TILE);
+}
 static void create_ui(HWND window) {
     const wchar_t *const sensitivity[] = {
         TR(L"Conservative"), TR(L"Balanced (recommended)"), TR(L"Sensitive") };
@@ -7038,9 +7057,7 @@ static void create_ui(HWND window) {
         SendMessageW(g_tile_values[i], WM_SETFONT, (WPARAM)g_font_tile, TRUE);
         SendMessageW(g_tile_captions[i], WM_SETFONT, (WPARAM)g_font_small, TRUE);
     }
-    g_brush_white = CreateSolidBrush(RGB(255, 255, 255));
-    g_brush_background = CreateSolidBrush(UI_BACKGROUND);
-    g_brush_tile = CreateSolidBrush(UI_TILE);
+    refresh_surface(window);
     subclass_buttons(window);
     g_ui_ready = 1;
     show_page(g_page);
@@ -7186,6 +7203,13 @@ static void dashboard_show(void);
 #endif
 static void classic_show(int keyboard) {
     static int placed;
+#ifndef KS_WIN32SIM
+    if(multi_path[0] && native_dark!=!!GetPrivateProfileIntW(L"Manager",L"Dark",0,multi_path)){
+        DeleteObject(g_brush_white);DeleteObject(g_brush_background);DeleteObject(g_brush_tile);
+        refresh_surface(g_window);
+        RedrawWindow(g_window,NULL,NULL,RDW_INVALIDATE|RDW_ALLCHILDREN);
+    }
+#endif
     /* Centred the first time, and again if its monitor was unplugged. */
     if (!placed || !MonitorFromWindow(g_window, MONITOR_DEFAULTTONULL)) {
         center_in_work_area(g_window);
@@ -7238,7 +7262,7 @@ static void fill_round_rect(HDC dc, int left, int top, int right, int bottom, in
 }
 
 static void draw_card(HDC dc, int left, int top, int right, int bottom) {
-    fill_round_rect(dc, left, top, right, bottom, 16, ui_color(RGB(255, 255, 255), COLOR_WINDOW),
+    fill_round_rect(dc, left, top, right, bottom, 16, ui_color(PAPER, COLOR_WINDOW),
                     ui_color(UI_CARD_BORDER, COLOR_WINDOWTEXT));
 }
 
@@ -7293,7 +7317,7 @@ static void draw_header(HDC dc, const RECT *client) {
         HPEN pen;
         HGDIOBJ old_brush;
         HGDIOBJ old_pen;
-        fill_round_rect(dc, UI_CARD_RIGHT - 118, 19, UI_CARD_RIGHT, 49, 15, RGB(52, 82, 146), RGB(70, 104, 174));
+        fill_round_rect(dc, UI_CARD_RIGHT - 118, 19, UI_CARD_RIGHT, 49, 15, RGB(60, 54, 157), RGB(155, 159, 255));
         brush = CreateSolidBrush(dot);
         pen = CreatePen(PS_SOLID, 1, dot);
         old_brush = SelectObject(dc, brush);
@@ -7385,7 +7409,7 @@ static void draw_button(DRAWITEMSTRUCT *item) {
     COLORREF fill;
     COLORREF border;
     COLORREF ink;
-    COLORREF behind = RGB(255, 255, 255);
+    COLORREF behind = PAPER;
     UINT id = item->CtlID;
     int hover = item->hwndItem == g_hover_button;
     int pressed = (item->itemState & ODS_SELECTED) != 0;
@@ -7394,7 +7418,7 @@ static void draw_button(DRAWITEMSTRUCT *item) {
     if (id >= IDC_NAV_FIRST && id < IDC_NAV_FIRST + UI_PAGES) {
         int selected = (int)(id - IDC_NAV_FIRST) == g_page;
         behind = UI_BACKGROUND;
-        fill = selected ? UI_ACCENT : hover ? RGB(226, 233, 247) : RGB(234, 239, 248);
+        fill = selected ? BRAND : hover ? UI_CARD_BORDER : SOFT;
         border = selected ? UI_ACCENT : UI_CARD_BORDER;
         ink = selected ? RGB(255, 255, 255) : UI_TEXT;
     } else if (id == IDC_ENABLE) {
@@ -7405,21 +7429,21 @@ static void draw_button(DRAWITEMSTRUCT *item) {
         ink = RGB(255, 255, 255);
     } else if (id == IDC_HIDE || id == IDC_OPEN_DATA) {
         behind = UI_BACKGROUND;
-        fill = hover ? RGB(233, 238, 248) : RGB(255, 255, 255);
+        fill = hover ? SOFT : PAPER;
         border = UI_CARD_BORDER;
         ink = UI_TEXT;
     } else if (id == IDC_FORGET_MEMORY) {
-        fill = hover ? tint(UI_RED, 88) : RGB(255, 255, 255);
+        fill = hover ? SOFT : PAPER;
         border = tint(UI_RED, 40);
         ink = UI_RED;
     } else {
-        fill = hover ? tint(UI_ACCENT, 88) : RGB(255, 255, 255);
+        fill = hover ? SOFT : PAPER;
         border = tint(UI_ACCENT, 45);
         ink = UI_ACCENT;
     }
     if (pressed) fill = shade(fill, 88);
     if (disabled) {
-        fill = RGB(240, 242, 246);
+        fill = SOFT;
         border = UI_CARD_BORDER;
         ink = UI_GREY;
     }
@@ -7595,10 +7619,14 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
             }
             if (message == WM_CTLCOLOREDIT) {
                 SetTextColor((HDC)wparam, UI_TEXT);
-                SetBkColor((HDC)wparam, RGB(255, 255, 255));
+                SetBkColor((HDC)wparam, PAPER);
                 return (LRESULT)g_brush_white;
             }
-            if (message == WM_CTLCOLORBTN) return (LRESULT)g_brush_white;
+            if (message == WM_CTLCOLORBTN) {
+                SetTextColor((HDC)wparam, UI_TEXT);
+                SetBkColor((HDC)wparam, PAPER);
+                return (LRESULT)g_brush_white;
+            }
             if (is_tile_label((HWND)lparam)) {
                 int is_value = GetDlgCtrlID((HWND)lparam) >= IDC_TILE_VALUE &&
                                GetDlgCtrlID((HWND)lparam) < IDC_TILE_VALUE + UI_TILE_COUNT;
@@ -7606,7 +7634,7 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                 SetTextColor((HDC)wparam, is_value ? UI_ACCENT : UI_MUTED);
                 return (LRESULT)g_brush_tile;
             }
-            SetBkColor((HDC)wparam, RGB(255, 255, 255));
+            SetBkColor((HDC)wparam, PAPER);
             SetTextColor((HDC)wparam, is_muted((HWND)lparam) ? UI_MUTED : UI_TEXT);
             return (LRESULT)g_brush_white;
         case WM_SETTINGCHANGE:

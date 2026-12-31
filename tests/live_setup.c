@@ -30,17 +30,31 @@ static int exercise(void) {
     swprintf(g_start_menu_shortcut,MAX_PATH,L"%ls\\test-menu.lnk",root);
     g_instance=GetModuleHandleW(NULL);g_silent_install=1;
     if(!GetEnvironmentVariableW(L"KSF_HOTKEY_TEST",NULL,0)){
-        for(int i=0;i<LANG_COUNT;i++){
+        wchar_t ini[MAX_PATH];
+        CHECK(CreateDirectoryW(g_data_directory,NULL) || GetLastError()==ERROR_ALREADY_EXISTS);
+        CHECK(ks_path_join(ini,MAX_PATH,g_data_directory,L"\\",L"languages-v6.ini"));
+        for(int dark=0;dark<2;dark++)for(int i=0;i<LANG_COUNT;i++){
+            CHECK(WritePrivateProfileStringW(L"Manager",L"Dark",dark?L"1":L"0",ini));
             test_locale=locales[i].id;
             HWND dlg=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(IDD_INSTALLER),NULL,installer_dialog_proc,0);
             wchar_t caption[128];
             CHECK(dlg && setup_language()==i);
+            CHECK(native_contrast || native_dark==dark);
+            CHECK(setup_heading);
+            HDC screen=GetDC(dlg),mem=CreateCompatibleDC(screen);
+            RECT area;GetClientRect(dlg,&area);
+            HBITMAP image=CreateCompatibleBitmap(screen,area.right,area.bottom);
+            HGDIOBJ prev=SelectObject(mem,image);
+            SendMessageW(dlg,WM_PRINT,(WPARAM)mem,PRF_CLIENT|PRF_CHILDREN|PRF_ERASEBKGND);
+            CHECK(native_contrast || GetPixel(mem,4,4)==PAPER);
+            SelectObject(mem,prev);DeleteObject(image);DeleteDC(mem);ReleaseDC(dlg,screen);
             GetDlgItemTextW(dlg,IDC_INSTALL,caption,128);
             CHECK(!wcscmp(caption,locales[i].label[9]));
             CHECK(!!(GetWindowLongPtrW(dlg,GWL_EXSTYLE)&WS_EX_LAYOUTRTL)==locales[i].rtl);
             CHECK(*SETUP_LABEL(22,L"") && *SETUP_LABEL(23,L""));
             DestroyWindow(dlg);
         }
+        CHECK(DeleteFileW(ini));
         puts("PASS 30 Setup dialog languages, direction and uninstall prompts");
     }
     test_locale=0x0409;

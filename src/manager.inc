@@ -4,6 +4,11 @@ static void manager_select(HWND w,unsigned mask) {
 static INT_PTR CALLBACK manager_proc(HWND w,UINT m,WPARAM p,LPARAM l) {
     (void)l;
     const wchar_t *const *t=locales[ui_index].label;
+#ifndef KS_WIN32SIM
+    if(m==WM_INITDIALOG)native_palette(w,native_dark);
+    INT_PTR surface=native_dialog(w,m,p,l,IDOK);
+    if(surface)return surface;
+#endif
     if(m==WM_INITDIALOG){
         if(!language_list_open())scan_languages();
         if(locales[ui_index].rtl)SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)|WS_EX_LAYOUTRTL);

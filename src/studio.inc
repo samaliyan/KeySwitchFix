@@ -184,6 +184,11 @@ static void word_action(HWND w,int id) {
 static INT_PTR CALLBACK studio_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     int id=LOWORD(wp),code=HIWORD(wp);
     (void)lp;
+#ifndef KS_WIN32SIM
+    if(msg==WM_INITDIALOG)native_palette(w,native_dark);
+    INT_PTR surface=native_dialog(w,msg,wp,lp,IDOK);
+    if(surface)return surface;
+#endif
     if (msg==WM_INITDIALOG) {
 #ifndef KS_WIN32SIM
         if(locales[ui_index].rtl)SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)|WS_EX_LAYOUTRTL);

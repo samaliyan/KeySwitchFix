@@ -9,15 +9,15 @@ IDR_LANGUAGE_BUNDLE RCDATA "../dist/languages.bundle"
 IDD_INSTALLER DIALOGEX 0, 0, 372, 204
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "KeySwitchFix Setup"
-FONT 9, "Segoe UI"
+FONT 10, "Segoe UI"
 BEGIN
     ICON        IDI_APP, IDC_INSTALL_ICON, 18, 18, 44, 44
     LTEXT       "Install KeySwitchFix", IDC_INSTALL_TITLE, 78, 20, 260, 18
-    LTEXT       "Automatic keyboard layout repair: Persian / English and many other language pairs", IDC_INSTALL_TEXT, 78, 43, 270, 26
-    CONTROL     "Start KeySwitchFix with Windows", IDC_STARTUP, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 78, 88, 230, 16
-    LTEXT       "Installs for the current Windows user. Administrator access is not required.", IDC_INSTALL_NOTE, 78, 116, 260, 26
-    DEFPUSHBUTTON "Install", IDC_INSTALL, 204, 166, 72, 24
-    PUSHBUTTON  "Cancel", IDC_CANCEL, 284, 166, 72, 24
+    LTEXT       "Automatic keyboard layout repair: English / German and many other language pairs", IDC_INSTALL_TEXT, 78, 43, 270, 40
+    CONTROL     "Start KeySwitchFix with Windows", IDC_STARTUP, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 78, 88, 274, 22
+    LTEXT       "Installs for the current Windows user. Administrator access is not required.", IDC_INSTALL_NOTE, 78, 116, 274, 40
+    DEFPUSHBUTTON "Install", IDC_INSTALL, 112, 166, 118, 26
+    PUSHBUTTON  "Cancel", IDC_CANCEL, 238, 166, 118, 26
 END
 
 1 VERSIONINFO

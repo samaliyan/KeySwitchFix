@@ -13,6 +13,9 @@
 
 #ifndef KS_WIN32SIM
 #include "locales.h"
+#include "native_theme.inc"
+static HFONT setup_heading;
+
 static int setup_language(void) {
     WORD id=GetUserDefaultUILanguage();
     for(int i=0;i<LANG_COUNT;i++)if(locales[i].id==id)return i;
@@ -593,11 +596,34 @@ static void finish_or_cancel(HWND dialog) {
     EndDialog(dialog, IDOK);
 }
 
+#ifndef KS_WIN32SIM
+static int setup_dark(void){
+    DWORD light=1,len=sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme",RRF_RT_REG_DWORD,NULL,&light,&len);
+    wchar_t ini[MAX_PATH];
+    if(g_data_directory[0] && ks_path_join(ini,MAX_PATH,g_data_directory,L"\\",L"languages-v6.ini"))
+        return !!GetPrivateProfileIntW(L"Manager",L"Dark",!light,ini);
+    return !light;
+}
+#endif
 static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
     (void)lparam;
-    switch (message) {
-        case WM_INITDIALOG:
 #ifndef KS_WIN32SIM
+    if(message==WM_INITDIALOG || message==WM_SETTINGCHANGE)native_palette(dialog,setup_dark());
+    if(message==WM_DESTROY && setup_heading){DeleteObject(setup_heading);setup_heading=NULL;}
+    INT_PTR surface=native_dialog(dialog,message,wparam,lparam,IDC_INSTALL);
+    if(surface)return surface;
+#endif
+    switch (message) {
+        case WM_INITDIALOG: {
+#ifndef KS_WIN32SIM
+            LOGFONTW lf={0};
+            if(GetObjectW((HFONT)SendMessageW(dialog,WM_GETFONT,0,0),sizeof(lf),&lf)){
+                lf.lfHeight=lf.lfHeight*3/2;lf.lfWeight=FW_BOLD;
+                setup_heading=CreateFontIndirectW(&lf);
+                if(setup_heading)SendDlgItemMessageW(dialog,IDC_INSTALL_TITLE,WM_SETFONT,(WPARAM)setup_heading,TRUE);
+            }
             if(locales[setup_language()].rtl)SetWindowLongPtrW(dialog,GWL_EXSTYLE,
                 GetWindowLongPtrW(dialog,GWL_EXSTYLE)|WS_EX_LAYOUTRTL);
             SetWindowTextW(dialog,L"KeySwitchFix " APP_VERSION);
@@ -615,6 +641,7 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
             SendDlgItemMessageW(dialog, IDC_STARTUP, BM_SETCHECK,
                                 startup_default() ? BST_CHECKED : BST_UNCHECKED, 0);
             return TRUE;
+        }
         case WM_COMMAND:
             if (LOWORD(wparam) == IDC_INSTALL) {
                 if (g_install_complete) {

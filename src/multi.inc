@@ -195,6 +195,10 @@ static int multi_best(int src,const wchar_t *word,wchar_t *out,int *rank) {
         else if(score && (score<3 || n==3) && wcscmp(out,tmp))tie=1;
         if(n>score){score=n;best=i;wcscpy(out,tmp);}
     }
+    /* A short, low-confidence conversion between competing layouts
+       is unsafe when the text itself is well-formed in the source. */
+    if(score==2 && wcslen(word)==3 && (active_languages&(active_languages-1)) &&
+       ks_is_letter(word[0]) && ks_is_letter(word[1]) && ks_is_letter(word[2]))tie=1;
     *rank=score;
     return tie?-1:best;
 }

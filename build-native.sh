@@ -163,7 +163,7 @@ cd resources
 cd ..
 "$ZIG" cc -target x86_64-windows-gnu -DUNICODE -D_UNICODE -std=c11 -O2 \
   -Wall -Wextra -Werror -Isrc -Iresources src/installer.c resources/uninstaller.res \
-  -o dist/KeySwitchFix-Uninstall.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid \
+  -o dist/KeySwitchFix-Uninstall.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid -lgdi32 -luxtheme -ldwmapi \
   -Wl,/subsystem:windows
 
 cd resources
@@ -171,7 +171,7 @@ cd resources
 cd ..
 "$ZIG" cc -target x86_64-windows-gnu -DUNICODE -D_UNICODE -std=c11 -O2 \
   -Wall -Wextra -Werror -Isrc -Iresources src/installer.c resources/installer.res \
-  -o dist/KeySwitchFix-Setup.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid \
+  -o dist/KeySwitchFix-Setup.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid -lgdi32 -luxtheme -ldwmapi \
   -Wl,/subsystem:windows
 
 python3 tests/verify_pe.py

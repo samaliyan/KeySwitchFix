@@ -11,7 +11,10 @@ int main(void){
     if(!apply_language_pair())return 2;
     int bad=0,checked=0;
     int sizes[]={96,120,144,192};
-    for(int i=0;i<LANG_COUNT;i++)for(int d=0;d<4;d++){
+    swprintf(multi_path,MAX_PATH,L"%ls\\dist\\appearance-%lu.ini",g_data_directory,GetCurrentProcessId());
+    for(int dark=0;dark<2;dark++){
+      if(!WritePrivateProfileStringW(L"Manager",L"Dark",dark?L"1":L"0",multi_path))return 2;
+      for(int i=0;i<LANG_COUNT;i++)for(int d=0;d<4;d++){
         ui_index=i;
         g_monitor_dpi=g_dpi=sizes[d];
         int width=scale(UI_CLIENT_WIDTH),height=scale(UI_CLIENT_HEIGHT);
@@ -20,6 +23,7 @@ int main(void){
         if(!w)return 2;
         g_window=w;
         create_ui(w);
+        if(!native_contrast && dark!=native_dark)bad++;
         int start=bad,children=0;
         for(int p=0;p<UI_PAGES;p++){
             show_page(p);
@@ -42,6 +46,8 @@ int main(void){
         printf("UI %ls dpi=%d controls=%d errors=%d\n",locales[i].code,g_dpi,children,bad-start);
         destroy_ui(w);DestroyWindow(w);g_window=NULL;
     }
+    }
+    DeleteFileW(multi_path);
     release_language_pair();
     printf("Total controls=%d errors=%d\n",checked,bad);
     return bad?1:0;

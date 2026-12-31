@@ -19,12 +19,17 @@ int main(void){
     dashboard_show();
     DWORD start=GetTickCount();
     MSG ev;
-    while(GetTickCount()-start<30000){
+    int extended=getenv("KSF_UI_SOAK")!=NULL;
+    while(extended || GetTickCount()-start<30000){
         while(PeekMessageW(&ev,NULL,0,0,PM_REMOVE)){TranslateMessage(&ev);DispatchMessageW(&ev);}
-        if(ready61){puts("PASS WebView2 ready");break;}
+        if(extended && GetFileAttributesW(L"done.signal")!=INVALID_FILE_ATTRIBUTES)break;
+        if(extended && GetTickCount()-start>14400000)return 4;
+        if(!extended && ready61){puts("PASS WebView2 ready");break;}
         Sleep(20);
     }
+    /* Closing the controller clears ready61. Record it before shutdown. */
+    int initialized=ready61;
     dashboard_close();destroy_ui(g_window);DestroyWindow(g_window);
     CoUninitialize();
-    return !ready61;
+    return !initialized;
 }

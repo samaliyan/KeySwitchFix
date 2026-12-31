@@ -1,8 +1,12 @@
-## [6.1.0] - Unreleased
+## [6.1.0] — Stable
 
 - Add a localized, offline dashboard with dark mode and per-app keyboard selection.
+- Match the native settings, language manager, writing preferences and Setup to the dashboard theme.
+- Correct ambiguous action labels across 28 translated dashboards.
+- Skip low-confidence three-letter layout changes and weak substitutions in short words.
+- Test the offline dashboard and native controls across 30 locales and both themes.
 
-## [6.0.0] — Release candidate
+## [6.0.0] — Stable
 
 - Select enabled Windows keyboard layouts and language sets per executable. Keep existing two-language settings as the default after upgrade.
 - Rank multiple possible readings locally, including Greek accents and final sigma. Preserve known source words and skip conflicting tied readings.

@@ -208,7 +208,7 @@ Run $Zig @("rc", "/:auto-includes", "gnu", "/c", "65001", "/fo", "uninstaller.re
 Pop-Location
 Run $Zig ($common + @("src\installer.c", "resources\uninstaller.res",
           "-o", "dist\KeySwitchFix-Uninstall.exe",
-          "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-Wl,/subsystem:windows"))
+          "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-lgdi32", "-luxtheme", "-ldwmapi", "-Wl,/subsystem:windows"))
 
 Sign-ReleaseFile "KeySwitchFix.exe"
 Sign-ReleaseFile "KeySwitchFix-Uninstall.exe"
@@ -218,7 +218,7 @@ Run $Zig @("rc", "/:auto-includes", "gnu", "/c", "65001", "/fo", "installer.res"
 Pop-Location
 Run $Zig ($common + @("src\installer.c", "resources\installer.res",
           "-o", "dist\KeySwitchFix-Setup.exe",
-          "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-Wl,/subsystem:windows"))
+          "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-lgdi32", "-luxtheme", "-ldwmapi", "-Wl,/subsystem:windows"))
 
 Sign-ReleaseFile "KeySwitchFix-Setup.exe"
 Step "PE verification"

@@ -6,7 +6,7 @@ try {
     if ($LASTEXITCODE) {throw 'Native desktop test compilation failed'}
     & ./dist/live_windows.exe
     if ($LASTEXITCODE) {throw 'Desktop test failed'}
-    & $Zig cc -DUNICODE -D_UNICODE -std=c11 -O2 -Wall -Wextra -Werror -Isrc -Iresources tests/live_setup.c resources/installer.res -o dist/live_setup.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid
+    & $Zig cc -DUNICODE -D_UNICODE -std=c11 -O2 -Wall -Wextra -Werror -Isrc -Iresources tests/live_setup.c resources/installer.res -o dist/live_setup.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid -lgdi32 -luxtheme -ldwmapi
     if ($LASTEXITCODE) {throw 'Native setup test compilation failed'}
     & ./dist/live_setup.exe
     if ($LASTEXITCODE) {throw 'Setup test failed'}

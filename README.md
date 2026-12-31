@@ -11,15 +11,15 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## 6.1.0 dashboard preview
+## Dashboard
 
-This checkout includes the 6.1.0 release candidate. Downloads below point to the previous public release. Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
+Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
 
-The new dashboard uses the installed Microsoft Edge WebView2 Runtime and bundled offline assets. Advanced settings open the original native controls. Use `--classic --show` when starting a new instance to use that window directly. If WebView2 is unavailable, the program attempts the classic fallback. The rest of the application still runs natively. [Testing and build details](docs/V61.md)
+The new dashboard uses the installed Microsoft Edge WebView2 Runtime and bundled offline assets. Advanced settings follow the dashboard theme. Setup uses the saved theme or the Windows app theme on first install. The Windows ZIP includes the optional Microsoft installer in `WebView2/`. Run it with internet access only if WebView2 is missing. Use `--classic --show` when starting a new instance to use that window directly. If WebView2 is unavailable, the program attempts the classic fallback. The rest of the application still runs natively. [Testing and build details](docs/V61.md)
 
-## KeySwitchFix 6.0.0 Stable
+## KeySwitchFix 6.1.0 Stable
 
-**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/KeySwitchFix-6.0.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.0.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.0.0/SHA256SUMS.txt)
+**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.1.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.1.0/KeySwitchFix-6.1.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.1.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.1.0/SHA256SUMS.txt)
 
 Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWERTY swap the Y and Z keys. KeySwitchFix uses the physical keys to recover the intended text. Select an existing passage and press **Ctrl + Win + Z** to convert it.
 
@@ -80,7 +80,7 @@ Choose the interface language separately from your keyboards. Translations inclu
 
 ## Highlights
 
-- Native Win32 C application with no .NET or external runtime
+- Native Win32 C language engine. The dashboard uses [Microsoft WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). No .NET installation is required.
 - 30 supported languages, including 28 bundled language packs and tools to build additional packs
 - Offline spelling correction for Persian and English with Off / Conservative / Balanced / Aggressive levels
 - Half-space (`می‌پرسیدند`) and missing-space (`in the`, `در خانه`) repair
@@ -115,7 +115,7 @@ Choose the interface language separately from your keyboards. Translations inclu
 
 For three or more keyboards, use **Languages** in the tray menu. The following controls apply to the two-language mode.
 
-Open the dashboard and choose the two languages on the **Correction** page
+For the default pair, open **Advanced settings** and choose two languages on the **Correction** page
 (**Languages**). Both keyboards must be installed in Windows
 (**Settings → Time & language → Language & region**). The change applies at
 once; the status card names a keyboard that is missing.
@@ -144,7 +144,7 @@ once; the status card names a keyboard that is missing.
 
 ## Code signing policy
 
-**Current status.** Version 6.0.0 is unsigned. Windows may show an unknown publisher warning. The SignPath Foundation policy below describes a proposed signing process. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
+**Current status.** Version 6.1.0 is unsigned. Windows may show an unknown publisher warning. The SignPath Foundation policy below describes a proposed signing process. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
 
 **Planned attribution, applicable only to future releases signed through the program**
 
@@ -165,7 +165,7 @@ Text processing stays local. The optional update check contacts GitHub only when
 ## Use
 
 - KeySwitchFix starts enabled and can start automatically with Windows.
-- Click the tray icon or use the desktop shortcut to open the dashboard. Dashboard changes apply immediately. In Writing preferences and profiles, use **Apply options**.
+- Click the tray icon or use the desktop shortcut to open the dashboard. Switches apply immediately. Save keyboard selections and application profiles explicitly. In Writing preferences and profiles, use **Apply options**.
 - The tray icon turns grey while correction is paused.
 - Choose your two languages on the **Correction** page (**Languages**).
 - Right-click the tray icon to pause correction, choose **Writing language**, toggle **Fix spelling mistakes**, exclude the app you last typed in, or exit.
@@ -176,7 +176,7 @@ Text processing stays local. The optional update check contacts GitHub only when
 - Closing the dashboard hides it to the tray; choosing **Exit** stops the program.
 - If Windows Explorer restarts, the tray icon restores itself automatically.
 
-If correction does not occur, open the dashboard and confirm:
+If correction does not occur, open **Advanced settings** and confirm:
 
 - The status card at the top says `Protection is active` (not `Not working: …`, which names the problem)
 - On the **Statistics** page, `Keyboard hook: running`

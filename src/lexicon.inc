@@ -70,6 +70,9 @@ static int lex_spell(int id,const wchar_t *word,wchar_t *out){
         }
     }
     if(!winner || (second && top-second<100) || (top<400 && second))return 0;
+    /* Reject weak short substitutions only after scoring. Removing
+       competitors early can promote an ambiguous runner-up. */
+    if(n<6 && edit_quality(word,winner)==1)return 0;
     /* Preserve unfamiliar inflections and names. A real-word stem plus
        a different prefix or suffix is poor evidence for a typo. */
     if(edit_quality(word,winner)!=4){
