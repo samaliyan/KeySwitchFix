@@ -6,7 +6,7 @@
 
 [راهنمای نصب و آزمون](docs/V630.md) · [دانلود نصاب سبک ویندوز ۶۴ بیتی](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Base.exe)
 
-نصاب Base انگلیسی و فارسی را دارد. نصاب کامل Setup هر ۲۸ بستهٔ دیگر را هم برای نصب آفلاین دارد و با دکمهٔ زبان‌ها می‌توانید زیرمجموعه‌ای را انتخاب کنید. برای افزودن یا به‌روزرسانی مستقل، فایل ZIP زبان را از حالت فشرده خارج کنید. در صفحهٔ زبان‌ها، زبان موردنظر و دکمهٔ «＋ / ↻ .kslang» را انتخاب کنید. برای حذف بسته‌ای که در تنظیمات یا پروفایل فعال نیست از «− .kslang» استفاده کنید. چیدمان صفحه‌کلید را جداگانه در ویندوز فعال کنید.
+نصاب Base انگلیسی و فارسی را دارد. نصاب کامل Setup هر ۲۸ بستهٔ دیگر را هم برای نصب آفلاین دارد و با دکمهٔ زبان‌ها می‌توانید زیرمجموعه‌ای را انتخاب کنید. برای افزودن یا به‌روزرسانی مستقل، [بستهٔ زبان](https://github.com/samaliyan/KeySwitchFix-Languages#readme) را بگیرید و فایل ZIP را از حالت فشرده خارج کنید. در صفحهٔ زبان‌ها، زبان موردنظر و دکمهٔ «＋ / ↻ .kslang» را انتخاب کنید. برای حذف بسته‌ای که در تنظیمات یا پروفایل فعال نیست از «− .kslang» استفاده کنید. چیدمان صفحه‌کلید را جداگانه در ویندوز فعال کنید.
 
 ## داشبورد
 
@@ -16,7 +16,7 @@
 
 ## نسخهٔ پایدار ۶٫۳٫۰
 
-**[دانلود نصب‌کننده](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [نسخهٔ بدون نصب](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [یادداشت انتشار](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [هش فایل‌ها](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/SHA256SUMS.txt)
+**[دانلود نصب‌کننده](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [نسخهٔ بدون نصب](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [یادداشت انتشار](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [هش فایل‌ها](docs/SHA256SUMS-6.3.0.txt)
 
 در چیدمان آلمانی جای Y و Z با انگلیسی آمریکا عوض می‌شود. اگر به‌جای `keyboard` نوشته‌اید `kezboard`، متن را انتخاب کنید و **Ctrl + Win + Z** را بزنید. در جهت عکس هم ممکن است به‌جای واژهٔ آلمانی `Zeit` عبارت `Yeit` را تایپ کنید.
 

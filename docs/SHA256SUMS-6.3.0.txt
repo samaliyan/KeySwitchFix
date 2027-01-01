@@ -1,0 +1,3 @@
+ef9687eb536c0ae3c0e7cef84d75e0cafe8eab83ba9ff1a335ced5f5ee06ee42  KeySwitchFix-Setup.exe
+fb54f9bb80cffe740a7c2fd0cfb3cb2faaafbe8d9bba8be1228ce5a0bb462e43  KeySwitchFix-Base.exe
+81d91deb78e6c008d693430ab01b1f394407b6e04db1096ca311c85a1f26fe1f  KeySwitchFix-6.3.0-Windows-x64.zip

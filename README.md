@@ -15,7 +15,7 @@
 
 [Installation and verification](docs/V630.md) · [Download Base for Windows x64](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Base.exe)
 
-**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. To install or update one language later, extract its ZIP, open Languages, select the matching language and use **＋ / ↻ .kslang**. Use **− .kslang** to remove an unused pack. Windows keyboard layouts are managed separately.
+**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. To install or update one language later, [download its language pack](https://github.com/samaliyan/KeySwitchFix-Languages#readme) and extract the ZIP, open Languages, select the matching language and use **＋ / ↻ .kslang**. Use **− .kslang** to remove an unused pack. Windows keyboard layouts are managed separately.
 
 ## Dashboard
 
@@ -25,7 +25,7 @@ Open the tray icon to see the six-page dashboard. Use the globe selector for the
 
 ## KeySwitchFix 6.3.0 Stable
 
-**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/SHA256SUMS.txt)
+**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [Checksums](docs/SHA256SUMS-6.3.0.txt)
 
 Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWERTY swap the Y and Z keys. KeySwitchFix uses the physical keys to recover the intended text. Select an existing passage and press **Ctrl + Win + Z** to convert it.
 
