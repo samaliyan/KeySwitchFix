@@ -1,6 +1,9 @@
-## [6.4.0] - Unreleased
+## [6.4.0] — Stable
 
-- Download, install and refresh offline language packs directly from the language repository.
+- Install, refresh and remove 28 optional language packs in Languages. Local file import remains available offline.
+- Verify download sizes and SHA-256 against GitHub release metadata.
+- Preserve installed languages and settings during Base upgrades. Stage portable updates with rollback on launch failure.
+- Opt into daily update notifications in Advanced settings.
 - Check for a stable app release on demand and install it after confirmation.
 
 ## [6.3.0] — Stable

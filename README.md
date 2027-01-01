@@ -11,27 +11,19 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## Updates in 6.4.0 · [How it works](docs/V640.md)
+## KeySwitchFix 6.4.0 Stable
 
-**Settings → Check for updates** checks GitHub once. If a newer stable build exists, select **Update and restart**. Setup installations keep existing packs and preferences. Portable copies need write access to their folder. The daily notification under Advanced settings is optional. Versions before 6.4 need a one-time manual upgrade.
+| Windows x64 | Approx. size | Which one should I use? |
+|---|---|---|
+| [**Setup**](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.4.0/KeySwitchFix-Setup.exe) | 78 MB | Full installer with all 30 languages. Choose the ones you want offline. |
+| [**Base**](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.4.0/KeySwitchFix-Base.exe) | 17 MB | English and Persian included. Best for upgrades or downloading just the languages you need. |
+| [**Portable**](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.4.0/KeySwitchFix-6.4.0-Windows-x64.zip) | 130 MB | All languages without installation. Extract the entire ZIP to a writable folder. |
 
-In **Languages**, select a language and click **Download and install**, **Update** or **Remove**. Update fetches the latest pack even if it is already current. Remove it from active language pairs and profiles before deleting. Online installation uses Windows tar.exe. Use **Local file** for offline import. English and Persian are built in. Windows keyboard layouts must still be enabled separately.
+**Upgrading from 6.3.0 or earlier?** Exit KeySwitchFix and run **Base** once over your installed copy to keep your settings and packs. Setup and Base run the same app. Only the bundled languages differ.
 
-## Choose your installer
+[Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.4.0) · [SHA-256](https://github.com/samaliyan/KeySwitchFix/blob/v6.4.0/docs/SHA256SUMS-6.4.0.txt) · [Language packs](https://github.com/samaliyan/KeySwitchFix-Languages#readme) · [Update guide](docs/V640.md)
 
-[Installation and verification](docs/V630.md) · [Download Base for Windows x64](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Base.exe)
-
-**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. For 6.3.0 or an offline installation, [download a pack](https://github.com/samaliyan/KeySwitchFix-Languages#readme), extract the ZIP and import the matching .kslang file from Languages. Windows keyboard layouts are managed separately.
-
-## Dashboard
-
-Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
-
-**Settings** → Advanced settings opens seven sections inside the dashboard. Correction, typing, memory, writing preferences, application rules, dictionary tools and diagnostics no longer open a separate settings window. Switches in Correction and Typing take effect immediately. Save exclusions and profiles explicitly, and use Apply options for writing preferences. The tray shortcuts open the same dashboard. WebView2 is required to display settings. The optional Microsoft WebView2 installer in the Windows ZIP requires internet access. [Release details](docs/V630.md) · [6.3.0 changes](docs/V630.md)
-
-## KeySwitchFix 6.3.0 Stable
-
-**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [Checksums](docs/SHA256SUMS-6.3.0.txt)
+## Fix a keyboard layout mistake
 
 Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWERTY swap the Y and Z keys. KeySwitchFix uses the physical keys to recover the intended text. Select an existing passage and press **Ctrl + Win + Z** to convert it.
 
@@ -40,6 +32,18 @@ Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWE
 | German | US English | `kezboard` | `keyboard` |
 | US English | German | `Yeit` | `Zeit` |
 | German | US English | `szstem` | `system` |
+
+## What’s new in 6.4.0
+
+**Settings → Check for updates** checks GitHub once. If a newer stable build exists, select **Update and restart**. Setup installations keep existing packs and preferences. Portable copies need write access to their folder. Daily checks in Advanced settings are off by default and only notify you. You can also check from the tray menu.
+
+In **Languages**, select a language and click **Download and install**, **Update** or **Remove**. Update fetches the latest pack even if it is already current. Remove it from active language pairs and profiles before deleting. Online installation uses Windows tar.exe. Use **Local file** for offline import. English and Persian are built in. Windows keyboard layouts must still be enabled separately.
+
+## Dashboard
+
+Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
+
+**Settings** → Advanced settings opens seven sections inside the dashboard. Correction, typing, memory, writing preferences, application rules, dictionary tools and diagnostics no longer open a separate settings window. Switches in Correction and Typing take effect immediately. Save exclusions and profiles explicitly, and use Apply options for writing preferences. The tray shortcuts open the same dashboard. WebView2 is required to display settings. The optional Microsoft WebView2 installer in the Windows ZIP requires internet access.
 
 ## Get started
 
@@ -150,7 +154,7 @@ once; the status card names a keyboard that is missing.
 ## Install
 
 1. Open the [latest release](https://github.com/samaliyan/KeySwitchFix/releases/latest).
-2. Download `KeySwitchFix-Setup.exe`.
+2. Download **Setup** or **Base** from the table above.
 3. Run Setup and select **Install**. Administrator access is not required.
 4. Select **Finish** to close Setup and launch KeySwitchFix.
 
@@ -214,7 +218,8 @@ Windows prevents lower-integrity processes from injecting input into elevated ap
 ## Requirements
 
 - Windows 10 or Windows 11, x64
-- The keyboard layouts of your two languages installed in Windows (English and Persian by default)
+- Windows keyboard layouts for the languages you use
+- WebView2 Runtime for the dashboard and Windows tar.exe for online language installation
 
 ## Build from source
 
