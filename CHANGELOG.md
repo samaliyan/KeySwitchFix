@@ -1,4 +1,7 @@
-## [6.3.0] - Unreleased
+## [6.3.0] — Stable
+
+- Base installer with English and Persian, full offline installer with selectable languages and 28 individual ZIP updates.
+- Three-second deadline per clipboard read, explicit F8 plain-text fallback and spelling regression checks.
 
 - Self-contained language packs, safer spelling and bounded clipboard reads.
 - Unicode and HTML character references in formatted selections.

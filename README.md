@@ -11,9 +11,9 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
-## 6.3.0 release candidate
+## Choose your installer
 
-[Installation and verification](docs/V630.md) · The stable download below still points to the previous release.
+[Installation and verification](docs/V630.md) · [Download Base for Windows x64](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Base.exe)
 
 **Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. To install or update one language later, extract its ZIP, open Languages, select the matching language and use **＋ / ↻ .kslang**. Use **− .kslang** to remove an unused pack. Windows keyboard layouts are managed separately.
 
@@ -21,11 +21,11 @@
 
 Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.
 
-**Settings** → Advanced settings opens seven sections inside the dashboard. Correction, typing, memory, writing preferences, application rules, dictionary tools and diagnostics no longer open a separate settings window. Switches in Correction and Typing take effect immediately. Save exclusions and profiles explicitly, and use Apply options for writing preferences. The tray shortcuts open the same dashboard. WebView2 is required to display settings. The optional Microsoft WebView2 installer in the Windows ZIP requires internet access. [Release details](docs/V62.md) · [6.2.1 fixes](docs/V621.md)
+**Settings** → Advanced settings opens seven sections inside the dashboard. Correction, typing, memory, writing preferences, application rules, dictionary tools and diagnostics no longer open a separate settings window. Switches in Correction and Typing take effect immediately. Save exclusions and profiles explicitly, and use Apply options for writing preferences. The tray shortcuts open the same dashboard. WebView2 is required to display settings. The optional Microsoft WebView2 installer in the Windows ZIP requires internet access. [Release details](docs/V630.md) · [6.3.0 changes](docs/V630.md)
 
-## KeySwitchFix 6.2.1 Stable
+## KeySwitchFix 6.3.0 Stable
 
-**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/KeySwitchFix-6.2.1-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.2.1) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/SHA256SUMS.txt)
+**[Download the Windows x64 installer](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Setup.exe)** · [Portable ZIP](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-6.3.0-Windows-x64.zip) · [Release notes](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.3.0) · [Checksums](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/SHA256SUMS.txt)
 
 Typed **`kezboard`** instead of **`keyboard`**? German QWERTZ and US English QWERTY swap the Y and Z keys. KeySwitchFix uses the physical keys to recover the intended text. Select an existing passage and press **Ctrl + Win + Z** to convert it.
 
@@ -150,7 +150,7 @@ once; the status card names a keyboard that is missing.
 
 ## Code signing policy
 
-**Current status.** Version 6.2.1 is unsigned. Windows may show an unknown publisher warning. The SignPath Foundation policy below describes a proposed signing process. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
+**Current status.** Version 6.3.0 is unsigned. Windows may show an unknown publisher warning. The SignPath Foundation policy below describes a proposed signing process. A SHA-256 checksum can verify a download against the published file, but does not identify its publisher.
 
 **Planned attribution, applicable only to future releases signed through the program**
 

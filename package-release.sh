@@ -19,6 +19,7 @@ rm -f "$ZIP" "$ZIP.sha256"
 # The program files at the top, the language packs in languages\ (next to
 # KeySwitchFix.exe, where a copy run without Setup finds them).
 zip -9 -X -j "$ZIP" \
+  KeySwitchFix-Base.exe \
   KeySwitchFix-Setup.exe \
   KeySwitchFix-Uninstall.exe \
   KeySwitchFix.exe \
