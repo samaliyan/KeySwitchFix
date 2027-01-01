@@ -1,3 +1,7 @@
+## [6.5.0] - Unreleased
+
+- Manage Windows keyboards and language packs together. Check for changed downloads before updating.
+
 ## [6.4.0] — Stable
 
 - Install, refresh and remove 28 optional language packs in Languages. Local file import remains available offline.

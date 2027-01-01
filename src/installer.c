@@ -53,7 +53,7 @@ static int setup_language(void) {
 #define SETUP_LABEL(i,fallback) fallback
 #endif
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.4.0"
+#define APP_VERSION L"6.5.0"
 #define APP_WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 #define WM_APP_EXIT (WM_APP + 9)
 
@@ -570,7 +570,7 @@ static int perform_install(HWND dialog, int startup) {
     if (!write_initial_settings(startup)) note_problem(TR(L"settings"));
     if (!update_startup(startup)) note_problem(TR(L"start with Windows"));
     if (!register_uninstaller()) note_problem(TR(L"Installed apps entry"));
-    desktop_created = create_shortcut(g_desktop_shortcut);
+    desktop_created = (g_silent_install && g_was_running && GetFileAttributesW(g_desktop_shortcut)==INVALID_FILE_ATTRIBUTES) || create_shortcut(g_desktop_shortcut);
     start_menu_created = create_shortcut(g_start_menu_shortcut);
     g_shortcuts_created = desktop_created && start_menu_created;
     if (!g_shortcuts_created) note_problem(TR(L"shortcuts"));

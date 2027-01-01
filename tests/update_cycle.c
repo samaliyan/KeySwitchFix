@@ -26,6 +26,17 @@ int main(void){
     CHECK(wcsstr(self,L"\\Programs\\KeySwitchFix\\KeySwitchFix.exe"));
     CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",root) && installed_copy(self));
     CHECK(GetFileAttributesW(L"test-only.flag")!=INVALID_FILE_ATTRIBUTES);
+    wchar_t profile[MAX_PATH],backup[MAX_PATH],sample[MAX_PATH];
+    CHECK(path_join(profile,MAX_PATH,root,L"\\",L"test-profile") && CreateDirectoryW(profile,NULL));
+    CHECK(path_join(sample,MAX_PATH,profile,L"\\",L"settings.ini"));
+    CHECK(CopyFileW(L"test-only.flag",sample,TRUE));
+    int present=0;
+    CHECK(snapshot(profile,root,backup,&present) && present==1);
+    wcscpy(g_data_directory,profile);
+    CHECK(stage_restore(backup));
+    CHECK(DeleteFileW(sample) && apply_restore() && GetFileAttributesW(sample)!=INVALID_FILE_ATTRIBUTES);
+    g_data_directory[0]=0;
+    puts("PASS isolated dashboard backup and restore");
     char json[64000];
     FILE *f=fopen("release.json","rb");CHECK(f);
     size_t n=fread(json,1,sizeof(json)-1,f);json[n]=0;fclose(f);
@@ -49,6 +60,7 @@ int main(void){
     CHECK(portable_refresh(&d,L"portable.exe"));CloseHandle(lock);
     puts("PASS upgrade command, hash rejection, downgrade rejection, portable rollback and replacement");
     launch_mode=0;
+    ZeroMemory(&d,sizeof(d));
     for(int i=2;i<LANG_COUNT;i++){
         wchar_t name[32];
         swprintf(name,32,L"%ls.zip",locales[i].code);
@@ -62,6 +74,10 @@ int main(void){
         CHECK(change_pack(i,0,pack.pack));
         CHECK(pack_path(i,folder,installed));
         CHECK(GetFileAttributesW(installed)!=INVALID_FILE_ATTRIBUTES);
+        safe_copy(d.local[i],MAX_PATH,installed);
+        CHECK(pack_catalog(&d,json)==NET_CURRENT);
+        CHECK((d.current & LBITS(i)) && !(d.available & LBITS(i)));
+        *d.local[i]=0;
         CHECK(change_pack(i,1,NULL));
         CHECK(GetFileAttributesW(installed)==INVALID_FILE_ATTRIBUTES);
         printf("PASS %ls\n",locales[i].code);

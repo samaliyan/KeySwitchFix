@@ -49,7 +49,7 @@ static int soak(void){
     ULONGLONG start=awake_ms(),last=start,prev=start,max_gap=0;
     unsigned rounds=0,failures=0;
     printf("BEGIN SOAK requested_ms=%lu UTC_epoch=%lld\n",duration,(long long)time(NULL));
-    snapshot(0,0);
+    sample_process_usage(0,0);
     do{
         unsigned j=rounds%1000;
         for(int i=0;i<LANG_COUNT;i++){
@@ -62,12 +62,12 @@ static int soak(void){
         if(now-last>=60000){
             last=now;DWORD handles=0;GetProcessHandleCount(GetCurrentProcess(),&handles);
             printf("CHECK rounds=%u handles=%lu mismatches=%u max_gap_ms=%llu\n",rounds,handles,failures,max_gap);
-            snapshot((DWORD)(now-start),rounds*LANG_COUNT);
+            sample_process_usage((DWORD)(now-start),rounds*LANG_COUNT);
         }
         Sleep(50);
     }while(awake_ms()-start<duration);
     DWORD elapsed=(DWORD)(awake_ms()-start);
-    snapshot(elapsed,rounds*LANG_COUNT);
+    sample_process_usage(elapsed,rounds*LANG_COUNT);
     for(int i=0;i<LANG_COUNT;i++)printf("SOAK %ls elapsed_ms=%lu words=%u mismatches=%d\n",locales[i].code,elapsed,rounds,errors[i]);
     printf("END SOAK UTC_epoch=%lld failures=%u max_gap_ms=%llu\n",(long long)time(NULL),failures,max_gap);
     return failures || elapsed<duration || (duration>=300000 && rounds<(unsigned)(duration/108));

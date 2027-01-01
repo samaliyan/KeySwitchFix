@@ -474,6 +474,9 @@ static void start_selection_cleanup(int convert) {
 static int cleanup_target_unchanged(void) {
     KS_INPUT_TARGET live;
     resolve_input_target(g_cleanup_target,&live);
+#ifndef KS_WIN32SIM
+    if(ime_active(g_cleanup_target))return 0;
+#endif
     return !INPUT_STALE() && live.focus==cleanup_field && GetForegroundWindow() == g_cleanup_target && g_focus_serial == g_cleanup_focus_serial &&
            g_key_serial == g_cleanup_key_serial && g_click_serial == g_cleanup_click &&
            !g_engine_interrupted && !is_protected_field(g_cleanup_target) &&

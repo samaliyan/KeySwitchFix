@@ -16,26 +16,10 @@ if ! ls languages/*.kslang > /dev/null 2>&1; then
   exit 1
 fi
 rm -f "$ZIP" "$ZIP.sha256"
-# The program files at the top, the language packs in languages\ (next to
-# KeySwitchFix.exe, where a copy run without Setup finds them).
-zip -9 -X -j "$ZIP" \
-  KeySwitchFix-Base.exe \
-  KeySwitchFix-Setup.exe \
-  KeySwitchFix-Uninstall.exe \
-  KeySwitchFix.exe \
-  SHA256SUMS.txt \
-  ../README.md \
-  ../README_FA.md \
-  ../LICENSE.txt \
-  ../third-party/README.txt \
-  ../third-party/dictionary-en-LICENSE.txt \
-  ../third-party/dictionary-fa-LICENSE.txt \
-  ../third-party/wordfreq-LICENSE.txt \
-  ../third-party/wordfreq-NOTICE.txt \
-  ../third-party/fa-pairs-NOTICE.txt \
-  ../third-party/en-pairs-NOTICE.txt
-zip -9 -X "$ZIP" languages/*.kslang
-
+# Keep notices in the standalone archive and leave installers outside.
+test -s ../third-party/fa-pairs-NOTICE.txt
+test -s ../third-party/en-pairs-NOTICE.txt
+(cd "$ROOT" && python3 tools/portable.py)
 unzip -t "$ZIP"
 sha256sum "$ZIP" > "$ZIP.sha256"
 cat "$ZIP.sha256"

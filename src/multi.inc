@@ -80,6 +80,8 @@ static void multi_load(void) {
     int ui=(int)GetPrivateProfileIntW(L"Manager",L"UI",0,multi_path);
     ui_index=ui>0 && ui<=LANG_COUNT?ui-1:locale_id(GetUserDefaultUILanguage());
     if(ui_index<0)ui_index=0;
+    confidence_threshold=GetPrivateProfileIntW(L"Manager",L"Confidence",90,multi_path);
+    if(confidence_threshold!=75 && confidence_threshold!=100 && confidence_threshold!=101)confidence_threshold=90;
     spell_extra=GetPrivateProfileIntW(L"Manager",L"Spell",0,multi_path)!=0;
     configured=GetPrivateProfileIntW(L"Manager",L"Mask",0,multi_path)&0x3fffffff;
     unsigned wanted=configured;

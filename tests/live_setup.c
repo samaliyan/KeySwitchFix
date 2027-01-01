@@ -58,6 +58,15 @@ static int exercise(void) {
         puts("PASS 30 Setup dialog languages, direction and uninstall prompts");
     }
     test_locale=0x0409;
+#ifdef KSF_BASE
+    wchar_t previous[MAX_PATH];
+    DWORD old_length=GetEnvironmentVariableW(L"KSF_BASE_FIXTURE",previous,MAX_PATH);
+    if(old_length){
+        CHECK(old_length<MAX_PATH);
+        g_instance=LoadLibraryExW(previous,NULL,LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE|LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+        CHECK(g_instance);
+    }
+#endif
     CHECK(perform_install(NULL,0));
     CHECK(g_shortcuts_created && !*g_install_problems);
     swprintf(pack,MAX_PATH,L"%ls\\de.kslang",g_languages_directory);
@@ -66,6 +75,11 @@ static int exercise(void) {
     CHECK(GetFileAttributesW(g_app_path)!=INVALID_FILE_ATTRIBUTES);
     CHECK(CreateDirectoryW(g_languages_directory,NULL) || GetLastError()==ERROR_ALREADY_EXISTS);
     CHECK(CopyFileW(L"dist\\languages\\de.kslang",pack,TRUE));
+    if(old_length){
+        FreeLibrary(g_instance);
+        g_instance=GetModuleHandleW(NULL);
+        CHECK(GetFileAttributesW(g_app_path)!=INVALID_FILE_ATTRIBUTES);
+    }
     CHECK(WritePrivateProfileStringW(L"Test",L"Sentinel",L"17",g_settings_path));
     CHECK(perform_install(NULL,startup_default()) && !*g_install_problems);
     CHECK(GetPrivateProfileIntW(L"Test",L"Sentinel",0,g_settings_path)==17);

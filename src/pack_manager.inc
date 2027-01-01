@@ -4,10 +4,16 @@ static int pack_path(int id,wchar_t *folder,wchar_t *path){
     wchar_t file[MAX_PATH],name[32];
     DWORD n=GetModuleFileNameW(NULL,file,MAX_PATH);
     if(!n || n>=MAX_PATH || id<2 || id>=LANG_COUNT)return 0;
+    const LANGUAGE_CHOICE *active=find_language_choice(locales[id].code);
+    if(active && active->path[0])safe_copy(file,MAX_PATH,active->path);
     wchar_t *end=wcsrchr(file,L'\\');
     if(!end)return 0;
     *end=0;
     swprintf(name,32,L"%ls.kslang",locales[id].code);
+    if(active && active->path[0]){
+        safe_copy(folder,MAX_PATH,file);
+        return path_join(path,MAX_PATH,folder,L"\\",name);
+    }
     return path_join(folder,MAX_PATH,file,L"\\",L"languages") &&
            path_join(path,MAX_PATH,folder,L"\\",name);
 }
@@ -27,8 +33,10 @@ static int change_pack(int id,int remove,const wchar_t *file){
     wchar_t code[8];
     int valid=ks_pack_parse(data,n,&pack) && pack.edit_data;
     if(valid){pack_code(&pack,code);valid=!wcscmp(code,locales[id].code);}
+    wchar_t suffix[64];
+    swprintf(suffix,64,L".installing-%lu-%lu",GetCurrentProcessId(),GetTickCount());
     if(valid && (CreateDirectoryW(folder,NULL) || GetLastError()==ERROR_ALREADY_EXISTS) &&
-       path_join(temp,MAX_PATH,path,L"",L".installing")){
+       path_join(temp,MAX_PATH,path,L"",suffix)){
         HANDLE h=CreateFileW(temp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
         if(h!=INVALID_HANDLE_VALUE){
             DWORD written=0;

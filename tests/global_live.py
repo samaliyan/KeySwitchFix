@@ -246,6 +246,7 @@ def multilingual():
             text=' '.join(bad for group in groups.values() for _,bad,_ in group)
             result=' '.join(good for group in groups.values() for _,_,good in group)
             batches.append((text,result,src,len(groups)))
+            if os.environ.get('KSF_OFFICE_ONLY')=='1':continue
             source=next(h for h in layouts() if h&65535==(0x419 if src=='ru' else 0x409))
             u.ActivateKeyboardLayout(hkl(source),0)
             wait(.15)
@@ -302,6 +303,7 @@ try:
         # Reset only the test installation. Preserve the language matrix.
         (root/'KeySwitchFix/languages-v6.ini').write_text('[Manager]\nMask=1073741823\n',encoding='utf-16')
     test=subprocess.Popen([exe],env=dict(os.environ,LOCALAPPDATA=str(root)))
+    require(u.WaitForInputIdle(ctypes.c_void_p(int(test._handle)),60000)==0,'Test app did not become idle')
     wait(2)
     require(find() and pid(find())==test.pid,'Test application did not start')
     if multi:multilingual()

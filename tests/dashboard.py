@@ -91,15 +91,17 @@ if __name__=='__main__':
             if(document.querySelector('aside').inert)throw Error('editing locked');
             go(1);
             for(let i=2;i<30;i++){
-               packId=i;state.installed=3;refreshNet();
-               click('packActions',0,'fetch-pack '+catalog[i].code);
+               packId=i;state.installed=3;current=available=0;refreshNet();
+               click('actions'+i,0,'fetch-pack '+catalog[i].code);
                response('NET|2|'+i+'|-1|50||0');
-               click('packActions',0,'stop-download');
+               click('transfer',0,'stop-download');
                state.installed|=1<<i;
                response('NET|2|'+i+'|3|100||0');
-               click('packActions',0,'fetch-pack '+catalog[i].code);
-               click('packActions',1,'pack+ '+i);
-               click('packActions',2,'pack- '+i);
+               if(document.querySelectorAll('#actions'+i+' button').length!==2)throw Error('redundant update');
+               response('PACKS|0|'+(1<<i));response('NET|3|0|1|0||0');
+               click('actions'+i,0,'fetch-pack '+catalog[i].code);
+               click('actions'+i,1,'pack+ '+i);
+               click('actions'+i,2,'pack- '+i);
                count++;
             }
           }

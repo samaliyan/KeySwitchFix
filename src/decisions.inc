@@ -31,7 +31,9 @@ static void explain(const KS_DECISION *d,int spelling,const wchar_t *action) {
 static int allow_decision(HWND window,const KS_DECISION *d,UINT delimiter,int zwnj,int spelling) {
     int adjustment=feedback(d->original,0);
     if ((mixed_guard && ks_technical(d->original)) || adjustment<=-24) return 0;
-    if (!suggest_mode || d->confidence+adjustment>=90 || typed_text_private()) return 1;
+    if (!suggest_mode) return 1;
+    if (confidence_threshold<=100 && d->confidence+adjustment>=confidence_threshold) return 1;
+    if (typed_text_private()) return 0;
     if (delimiter==VK_SPACE && !zwnj && !focus_facts(window)->excel && !g_cleanup_step &&
         !g_facts.autocorrect_app && d->confidence+adjustment>=10) {
         offered.decision=*d;

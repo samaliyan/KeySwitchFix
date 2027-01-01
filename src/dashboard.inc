@@ -85,6 +85,31 @@ static int dash_option(const wchar_t *key,int value){
     wchar_t s[32];swprintf(s,32,L"%d",value);
     return WritePrivateProfileStringW(L"Manager",key,s,multi_path);
 }
+static int shortcut_letter(UINT key){
+    return key>='A' && key<='Z' && !wcschr(L"ZYJU",(wchar_t)key);
+}
+static void load_shortcut_letters(void){
+    if(!*multi_path)return;
+    UINT a=GetPrivateProfileIntW(L"Manager",L"PauseKey",'K',multi_path);
+    UINT b=GetPrivateProfileIntW(L"Manager",L"CleanKey",'X',multi_path);
+    if(shortcut_letter(a) && shortcut_letter(b) && a!=b){pause_letter=a;cleanup_letter=b;}
+}
+static int change_letter(int clean,UINT key){
+    UINT *letter=clean?&cleanup_letter:&pause_letter;
+    int *active=clean?&g_cleanup_hotkey_registered:&g_toggle_hotkey_registered;
+    int id=clean?ID_HOTKEY_CLEANUP:ID_HOTKEY_TOGGLE;
+    UINT mods=MOD_CONTROL|MOD_WIN|MOD_NOREPEAT;
+    if(!shortcut_letter(key) || key==(clean?pause_letter:cleanup_letter) || g_cleanup_step)return 0;
+    if(*active && key==*letter)return 1;
+    if(*active && !UnregisterHotKey(g_window,id))return 0;
+    int ok=RegisterHotKey(g_window,id,mods,key);
+    if(ok && dash_option(clean?L"CleanKey":L"PauseKey",(int)key)){
+        *active=1;*letter=key;return 1;
+    }
+    if(ok)UnregisterHotKey(g_window,id);
+    *active=RegisterHotKey(g_window,id,mods,*letter);
+    return 0;
+}
 static void dash_init(void){
     dash_dark=GetPrivateProfileIntW(L"Manager",L"Dark",0,multi_path)!=0;
     no_layout=GetPrivateProfileIntW(L"Manager",L"NoLayout",0,multi_path)!=0;
@@ -101,7 +126,7 @@ static void dash_sync(const wchar_t *status){
         if(id>=0)pair|=LBITS(id);
     }
     int bits=!!g_settings.enabled+2*!no_layout+4*!!suggest_mode+8*!no_backspace+
-        16*!!g_settings.boundary_only+32*!!g_settings.start_with_windows+64*!!lang_notice+128*!!spell_extra;
+        16*!!g_settings.boundary_only+32*!!g_settings.start_with_windows+64*!!lang_notice+128*!!spell_extra+256*confidence_threshold;
     stats_touch_day();
     int n=swprintf(text,12000,L"%d|%d|%d|%u|%u|%u|%d|%d|%ld,%ld,%ld,%ld,%ld,%ld",
         ui_index,dash_dark,bits,configured,dash_found,pair,g_convert_hotkey_registered?convert_choice:-1,!!g_keyboard_hook,
@@ -117,7 +142,7 @@ static void dash_sync(const wchar_t *status){
         n+=swprintf(text+n,12000-n,L"%ls=%u;",sets[i].app,sets[i].mask);
     unsigned installed=3;
     for(int i=2;i<LANG_COUNT;i++)if(find_language_choice(locales[i].code))installed|=LBITS(i);
-    swprintf(text+n,12000-n,L"|%ls|%u",status,installed);
+    swprintf(text+n,12000-n,L"|%ls|%u|%lc%lc|%d",status,installed,(wint_t)pause_letter,(wint_t)cleanup_letter,!!g_toggle_hotkey_registered+2*!!g_cleanup_hotkey_registered);
     unlock_engine();
     view->lpVtbl->PostWebMessageAsString(view,text);
 }
@@ -136,6 +161,17 @@ static int dash_command(const wchar_t *cmd){
         LONG_PTR ex=GetWindowLongPtrW(g_window,GWL_EXSTYLE);
         SetWindowLongPtrW(g_window,GWL_EXSTYLE,locales[ui_index].rtl?ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
         rebuild_for_dpi(g_window,g_monitor_dpi,NULL);
+        return 1;
+    }
+    if(!wcsncmp(cmd,L"shortcut ",9) && wcslen(cmd)==11 && (cmd[9]=='0'||cmd[9]=='1'))
+        return change_letter(cmd[9]-'0',cmd[10]);
+    if(!wcsncmp(cmd,L"threshold ",10)){
+        wchar_t *end;
+        long number=wcstol(cmd+10,&end,10);
+        if(*end || (number!=75 && number!=90 && number!=100 && number!=101))return 0;
+        if(!dash_option(L"Confidence",(int)number))return 0;
+        confidence_threshold=(int)number;
+        offered.pending=0;
         return 1;
     }
     if(!wcsncmp(cmd,L"mask ",5)){
@@ -221,14 +257,43 @@ static void dashboard_route(int page){
 }
 #include "pack_manager.inc"
 #include "download.inc"
+#include "profile_backup.inc"
 static void dispatch_dashboard(const wchar_t *cmd){
     const wchar_t *reply=L"";
     if(!wcscmp(cmd,L"ready")){
         ready61=1;KillTimer(dash,2);
         if(transfer.task)SetTimer(dash,64,200,NULL);
         dash_found=multi_detect(0);
+        if(g_first_run && !pending_page)reply=L"languages";
         if(pending_page)reply=pending_page==1?L"languages":pending_page==5?L"updates":L"preferences";
         pending_page=0;
+    }else if(!wcsncmp(cmd,L"keyboard ",9)){
+        int i=locale_code(cmd+9);
+        if(i<0 || i>=LANG_COUNT || transfer.task)return;
+        if(!(multi_detect(0)&LBITS(i))){
+            wchar_t text[256],tip[48];
+            swprintf(text,256,L"%ls · Windows\n\n%ls (%ls) ?",locales[ui_index].label[9],locales[i].label[0],locales[i].code);
+            if(MessageBoxW(dash,text,L"KeySwitchFix · Windows",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES){dash_sync(L"cancel");return;}
+            WORD lang=locales[i].id;
+            unsigned klid=lang==0x0c0a?0x040a:lang;
+            swprintf(tip,48,L"0x%04x:0x%08x",(unsigned)lang,klid);
+            HMODULE input=LoadLibraryExW(L"input.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
+            typedef BOOL (WINAPI *AddTip)(LPCWSTR,DWORD);
+            AddTip add=input?(AddTip)GetProcAddress(input,"InstallLayoutOrTip"):NULL;
+            BOOL ok=add && add(tip,0);
+            if(input)FreeLibrary(input);
+            if(!ok)reply=L"error";
+        }
+        dash_found=multi_detect(0);
+        reply=(dash_found&LBITS(i))?L"keyboard":L"error";
+    }else if(!wcscmp(cmd,L"profile-backup") || !wcscmp(cmd,L"profile-restore")){
+        profile_dialog(!wcscmp(cmd,L"profile-restore"));return;
+    }else if(!wcscmp(cmd,L"windows-settings")){
+        ShellExecuteW(NULL,L"open",L"ms-settings:regionlanguage",NULL,NULL,SW_SHOWNORMAL);return;
+    }else if(!wcscmp(cmd,L"release-notes")){
+        ShellExecuteW(NULL,L"open",L"https://github.com/samaliyan/KeySwitchFix/releases/latest",NULL,NULL,SW_SHOWNORMAL);return;
+    }else if(!wcscmp(cmd,L"catalog")){
+        net_start(NET_CATALOG,0);return;
     }else if(!wcscmp(cmd,L"check-release")){
         net_start(NET_CHECK,0);return;
     }else if(!wcscmp(cmd,L"apply-release")){
@@ -282,7 +347,7 @@ static LRESULT CALLBACK dash_proc(HWND w,UINT m,WPARAM p,LPARAM l){
     case WM_TIMER:
         if(p==64){net_poll();return 0;}
         if(p==2 && !ready61){dash_fallback();return 0;}
-        if(p==1 && IsWindowVisible(w))dash_sync(L"tick");
+        if(p==1 && IsWindowVisible(w)){dash_found=multi_detect(0);dash_sync(L"tick");}
         return 0;
     case WM_APP+88:
         if(dash_read!=dash_write){

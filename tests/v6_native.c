@@ -38,7 +38,7 @@ static int spell_test(int id,const wchar_t *input,wchar_t *out){
     wcscpy(out,result.replacement);return 1;
 }
 #include <psapi.h>
-static void snapshot(DWORD elapsed,unsigned runs){
+static void sample_process_usage(DWORD elapsed,unsigned runs){
     PROCESS_MEMORY_COUNTERS_EX pm={0};FILETIME start,end,kernel,user;
     GetProcessTimes(GetCurrentProcess(),&start,&end,&kernel,&user);
     ULARGE_INTEGER k,u;memcpy(&k,&kernel,8);memcpy(&u,&user,8);
@@ -90,7 +90,7 @@ static int benchmark(const char *path,int stress){
     }
     if(!stress || getenv("KSF_SOAK") || getenv("KSF_SHORT"))return 0;
     DWORD start=GetTickCount(),last=start;unsigned runs=0;
-    snapshot(0,0);
+    sample_process_usage(0,0);
     while(GetTickCount()-start<180000){
         for(int i=0;i<LANG_COUNT;i++){
             wchar_t word[64],out[64],wrong[64];int rank;
@@ -101,10 +101,10 @@ static int benchmark(const char *path,int stress){
             spell_test(i,word,out);
             runs++;
         }
-        if(GetTickCount()-last>=30000){last=GetTickCount();snapshot(last-start,runs);}
+        if(GetTickCount()-last>=30000){last=GetTickCount();sample_process_usage(last-start,runs);}
         Sleep(15);
     }
-    snapshot(GetTickCount()-start,runs);
+    sample_process_usage(GetTickCount()-start,runs);
     return 0;
 }
 #include <time.h>
@@ -115,6 +115,9 @@ int main(int argc,char **argv){
     if(argc!=2)return 2;
     int offline=!strcmp(argv[1],"--cached-layouts");
     if(strcmp(argv[1],"--quality") && !offline && strcmp(argv[1],"--allow-desktop"))return 2;
+    setvbuf(stdout,NULL,_IONBF,0);
+    InitializeCriticalSection(&engine_lock);
+    InitCommonControls();
     DisableProcessWindowsGhosting();
     g_instance=GetModuleHandleW(NULL);
     if (!load_bloom_resource(IDR_EN_BLOOM, &g_english_bloom) ||
@@ -209,9 +212,10 @@ int main(int argc,char **argv){
         fail+=!ok;
     }
 
-    for(int i=0;i<LANG_COUNT;i++){
+    for(int i=0;i<LANG_COUNT && !getenv("KSF_INPUT_ONLY");i++){
         MSG event;
         while(PeekMessageW(&event,NULL,0,0,PM_REMOVE)){TranslateMessage(&event);DispatchMessageW(&event);}
+        printf("DIALOG %d\n",i);
         ui_index=i;
         HWND dialog=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(850),NULL,manager_proc,0);
         wchar_t title[128];
@@ -230,7 +234,7 @@ int main(int argc,char **argv){
         if(wcscmp(title,TR(L"Add")) || SendDlgItemMessageW(studio,612,CB_GETCOUNT,0,0)!=5)fail++;
         DestroyWindow(studio);
     }
-    printf("Cumulative failures after 30 UI checks: %d\n",fail);
+    if(!getenv("KSF_INPUT_ONLY"))printf("Cumulative failures after 30 UI checks: %d\n",fail);
     ks_ensure_unicode_ini(multi_path);
     WritePrivateProfileStringW(L"Manager",L"Mask",L"1073741823",multi_path);
     WritePrivateProfileStringW(L"Apps",L"Test.exe",L"3",multi_path);
@@ -251,10 +255,9 @@ int main(int argc,char **argv){
     }
     printf("Composition checks %d/10\n",guards);
     if(guards!=10)fail++;
-    DestroyWindow(editor);
-    editor=CreateWindowExW(0,L"EDIT",L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE|ES_AUTOHSCROLL,
-        80,80,580,105,NULL,NULL,g_instance,NULL);
-    if(!editor)return 2;
+    /* Preserve the foreground window through the transition to hook tests.
+       Recreating it can transfer focus to another application. */
+    ShowWindow(editor,SW_SHOW);
     SetWindowTextW(editor,L"KeySwitchFix input verification");
     ime_hook=SetWinEventHook(EVENT_OBJECT_IME_SHOW,EVENT_OBJECT_IME_CHANGE,NULL,ime_event,
                             GetCurrentProcessId(),GetCurrentThreadId(),WINEVENT_OUTOFCONTEXT);

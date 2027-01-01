@@ -27,7 +27,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.4.0"
+#define APP_VERSION L"6.5.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -253,7 +253,7 @@ static int g_cleanup_hotkey_registered;
 static wchar_t g_update_version[24];
 #ifndef KS_WIN32SIM
 /*
- * The locking contract (6.4.0). Everything the engine knows (the word
+ * The locking contract (6.5.0). Everything the engine knows (the word
  * being typed, the history, the Undo record, focus facts, settings) is
  * shared by two threads and guarded by engine_lock:
  *   - the input thread (input_thread.inc) runs the low-level hooks. It only
@@ -310,6 +310,7 @@ static int ks_message_box(HWND owner, LPCWSTR text, LPCWSTR caption, UINT flags)
 #define MessageBoxW ks_message_box
 static int g_convert_hotkey_registered;
 static int convert_choice;
+static UINT pause_letter='K',cleanup_letter='X';
 static UINT convert_key(void) { return (UINT)L"ZYJU"[convert_choice]; }
 /* Snippets: the table, its file, and the file time it was loaded from. */
 static KS_SNIPPET_TABLE g_snippets;
@@ -602,6 +603,7 @@ static int no_layout,no_backspace;
 #ifndef KS_WIN32SIM
 static int lang_notice;
 #endif
+static int confidence_threshold=90;
 static int suggest_mode, adaptive_mode, diagnostics_mode, smart_selection, persian_edit, mixed_guard;
 static int selection_direction, preview_selection;
 static wchar_t why_last[240];
@@ -751,6 +753,14 @@ static int g_paths_ok;
    or a redirected profile). Without either, nothing is written. */
 static void build_paths(void) {
     int ok = ks_data_directory(g_data_directory, NULL);
+    wchar_t exe[MAX_PATH],flag[MAX_PATH];
+    DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
+    if(n && n<MAX_PATH && wcsrchr(exe,L'\\')){
+        *wcsrchr(exe,L'\\')=0;
+        if(path_join(flag,MAX_PATH,exe,L"\\",L"portable.ini") &&
+           GetPrivateProfileIntW(L"Portable",L"Enabled",0,flag))
+            ok=path_join(g_data_directory,MAX_PATH,exe,L"\\",L"Data");
+    }
     g_paths_ok = ok;
     if (!ok) {
         /* Never fall back to a relative path (the current directory). */
@@ -4792,7 +4802,7 @@ static LRESULT keyboard_hook_body(int code, WPARAM wparam, LPARAM lparam);
 /* The X of Ctrl+Win+X still held (and auto-repeating) while the clean-up
    it started runs: not a key the user typed into the field. */
 static int cleanup_hotkey_held(DWORD key) {
-    return g_cleanup_step != 0 && (key == 'X' || key == convert_key()) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
+    return g_cleanup_step != 0 && (key == cleanup_letter || key == convert_key()) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
            ((GetAsyncKeyState(VK_LWIN) & 0x8000) || (GetAsyncKeyState(VK_RWIN) & 0x8000));
 }
 
@@ -5884,8 +5894,10 @@ static void show_tray_menu(int x, int y) {
                                   (pair_has_spelling() ? 0 : MF_GRAYED),
                     IDM_VOCAB_IT, TR(L"IT && computing vocabulary"));
         AppendMenuW(helpers_menu, MF_SEPARATOR, 0, NULL);
+        wchar_t clean_shortcut[80];
+        swprintf(clean_shortcut,80,L"Ctrl + Win + %lc",(wint_t)cleanup_letter);
         AppendMenuW(helpers_menu, MF_STRING | MF_GRAYED, IDM_CLEANUP,
-                    g_cleanup_hotkey_registered ? TR(L"Clean up selected text:  Ctrl + Win + X")
+                    g_cleanup_hotkey_registered ? (cleanup_letter=='X'?TR(L"Clean up selected text:  Ctrl + Win + X"):clean_shortcut)
                                                 : TR(L"Clean up selected text: hotkey used by another app"));
         wchar_t convert_label[100];
         swprintf(convert_label,100,TR(L"Convert selection:  Ctrl + Win + %lc"),(wint_t)convert_key());
@@ -6347,7 +6359,7 @@ static void update_tray_tip(void) {
     g_tray.hIcon = icon;
     safe_copy(g_tray.szTip, sizeof(g_tray.szTip) / sizeof(wchar_t),
               state == 0 ? TR(L"KeySwitchFix — Active")
-                         : state == 1 ? (g_toggle_hotkey_registered ? TR(L"KeySwitchFix — Paused (Ctrl + Win + K resumes)")
+                         : state == 1 ? (g_toggle_hotkey_registered && pause_letter=='K' ? TR(L"KeySwitchFix — Paused (Ctrl + Win + K resumes)")
                                                                     : TR(L"KeySwitchFix — Paused"))
                                       : TR(L"KeySwitchFix — Not working: open it for details"));
     Shell_NotifyIconW(NIM_MODIFY, &g_tray);
@@ -6792,6 +6804,10 @@ static void update_shortcuts_text(void) {
              g_toggle_hotkey_registered ? L"" : TR(L"   (unavailable: used by another app)"),
              g_cleanup_hotkey_registered ? L"" : TR(L" (unavailable)"),
              (wint_t)convert_key(),g_convert_hotkey_registered ? L"" : TR(L" (unavailable)"));
+    wchar_t *shortcut=wcsstr(buffer,L"Ctrl + Win + K");
+    if(shortcut)shortcut[13]=(wchar_t)pause_letter;
+    shortcut=wcsstr(buffer,L"Ctrl + Win + X");
+    if(shortcut)shortcut[13]=(wchar_t)cleanup_letter;
     set_label_text(g_shortcuts_label, buffer);
 }
 
@@ -8447,7 +8463,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     InitializeCriticalSection(&engine_lock);
     if(command_line_ansi && !strncmp(command_line_ansi,"--ksf-restart ",14)){
         DWORD pid=(DWORD)strtoul(command_line_ansi+14,NULL,10);
-        HANDLE parent=OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+        wchar_t event[80];
+        swprintf(event,80,L"Local\\KeySwitchFix.Handoff.%lu",pid);
+        HANDLE gate=OpenEventW(SYNCHRONIZE,FALSE,event);
+        if(gate){
+            DWORD result=WaitForSingleObject(gate,20000);CloseHandle(gate);
+            if(result!=WAIT_OBJECT_0)return 1;
+        }
+        HANDLE parent=gate?NULL:OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
         if(parent){
             wchar_t self[MAX_PATH],prior[MAX_PATH],backup[MAX_PATH];DWORD size=MAX_PATH;
             DWORD len=GetModuleFileNameW(NULL,self,MAX_PATH);
@@ -8605,13 +8628,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
         set_activity(TR(L"Protection is running, but the Undo hotkey is already used by another app."));
     else if (g_activity_count == activity_before_load)   /* keep a start-up notice */
         set_activity(TR(L"Ready. Type normally in any app; correction is automatic."));
+#ifndef KS_WIN32SIM
+    load_shortcut_letters();
+#endif
     /* Ctrl + Win + K pauses and resumes correction without opening the tray. */
     g_toggle_hotkey_registered = RegisterHotKey(g_window, ID_HOTKEY_TOGGLE,
-                                                 MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, 'K');
+                                                 MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, pause_letter);
     /* Ctrl + Win + X cleans up the selected text (Persian letters, digits,
        punctuation) in place. */
     g_cleanup_hotkey_registered = RegisterHotKey(g_window, ID_HOTKEY_CLEANUP,
-                                                  MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, 'X');
+                                                  MOD_CONTROL | MOD_WIN | MOD_NOREPEAT, cleanup_letter);
     /* The opt-in update check: a minute after start, then every six hours
        (a check runs only when the last one is a day old). */
     SetTimer(g_window, ID_TIMER_UPDATE, 6u * 60u * 60u * 1000u, NULL);
@@ -8631,6 +8657,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
 
 #ifndef KS_WIN32SIM
     unlock_engine();
+    check_upgrade_result();
 #endif
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         /* Tab, arrows, mnemonics and Ctrl+Tab inside the dashboard. */
@@ -8641,6 +8668,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
 #ifndef KS_WIN32SIM
     dashboard_close();
     drain_settings();
+    if(*restore_source && !apply_restore())
+        MessageBoxW(NULL,TR(L"Settings could not be saved."),APP_NAME,MB_ICONERROR);
     DeleteCriticalSection(&engine_lock);
 #endif
 
@@ -8650,5 +8679,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     release_language_pair();
     if (g_com_ready) CoUninitialize();
     CloseHandle(mutex);
+#ifndef KS_WIN32SIM
+    finish_portable_update();
+#endif
     return (int)message.wParam;
 }

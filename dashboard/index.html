@@ -44,6 +44,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #releaseActions button,#packActions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #packChoice{width:100%;max-width:100%;margin:12px 0}
 progress{accent-color:var(--brand);max-width:100%}
+.language{display:grid;align-content:start;gap:9px;min-width:0;border:1px solid var(--line);border-radius:14px;padding:10px}
+.language .pick{width:100%}.language button{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:13px}
+.language .actions,#manager{flex-wrap:wrap;gap:6px}
+#transfer:not(:empty){position:fixed;bottom:18px;inset-inline-end:20px;max-width:90vw;border-radius:14px;background:var(--paper);padding:14px;box-shadow:0 5px 25px #0003;z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 </style><div class=app id=app></div><div role=status id=note></div><script>
 const catalog=__DATA__;
 const icons={logo:'M4 8h16l-5-5 M20 16H4l5 5',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20 M12 2q-9 10 0 20 9-10 0-20',type:'M4 5h16v14H4z M7 9h.5m3 0h.5m3 0h.5m3 0h.5 M7 12h.5m3 0h.5m3 0h.5m3 0h.5 M9 15h6',stats:'M4 20V10m8 10V4m8 16v-7',settings:'M3 6h5m4 0h9M8 4h4v4H8zM3 17h10m4 0h4m-8-2h4v4h-4z',moon:'M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z',shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 11l3 3 5-5',app:'M3 4h18v16H3zM3 9h18M6 6.5h.2',pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',arrow:'M3 12h18m-6-6 6 6-6 6',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1'}

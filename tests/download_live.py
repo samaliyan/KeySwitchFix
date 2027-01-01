@@ -15,20 +15,24 @@ def exercise(page, root):
     print("check",js('job'),flush=True)
     assert js("job.status===1||job.status===2")
     js("go(1)")
-    page.select_option('#packChoice','5')
-    page.locator('#packActions button').first.click()
+    page.locator('#q').fill('Deutsch')
+    page.locator('#actions5 button').first.click()
     until("job.busy")
-    page.locator('#packActions button').first.click()
+    page.locator('#transfer button').first.click()
     until("!job.busy && job.status===6")
     print("PASS cancel",flush=True)
-    for op in ("install","update"):
-        page.locator('#packActions button').first.click()
+    for op in ("install",):
+        page.locator('#actions5 button').first.click()
         until("job.busy")
         until("!job.busy",900000)
         print(op,js("job"),flush=True)
         assert js("job.status===3 && !!(state.installed & 32)")
         assert (root.parent/"languages/de.kslang").read_bytes()==Path("dist/languages/de.kslang").read_bytes()
-    print("PASS live check, install and replace",flush=True)
+    page.locator("#manager button").first.click()
+    until("job.kind===3 && !job.busy",180000)
+    assert js("job.status===1 && (current & 32) && !(available & 32)")
+    assert page.locator("#actions5 button").count()==2
+    print("PASS live check, install and current detection",flush=True)
 
 if __name__=='__main__':
-    isolated_host("dist/netui64/testhost.exe",exercise)
+    isolated_host("dist/netui65/testhost.exe",exercise)
