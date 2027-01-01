@@ -124,7 +124,7 @@ static void advanced_request(const wchar_t *cmd){
     out.s=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,out.cap*sizeof(wchar_t));
     if(!out.s)return;
     busy=1;
-    EnterCriticalSection(&engine_lock);
+    lock_engine();
     resync_after_contention();
     int ok=1;
     HWND w=NULL;
@@ -197,7 +197,7 @@ static void advanced_request(const wchar_t *cmd){
         if(tab==5)adv_label(&out,931,TR(L"Double-click a word to rename it. Ctrl or Shift selects multiple entries."));
         DestroyWindow(w);
     }
-    LeaveCriticalSection(&engine_lock);
+    unlock_engine();
     if(view && !out.failed)view->lpVtbl->PostWebMessageAsString(view,out.s);
     HeapFree(GetProcessHeap(),0,out.s);
     busy=0;

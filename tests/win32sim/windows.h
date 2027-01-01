@@ -497,6 +497,13 @@ typedef size_t SIZE_T;
 #define CF_GDIOBJLAST 0x3FF
 UINT EnumClipboardFormats(UINT);
 int CountClipboardFormats(void);
+BOOL IsClipboardFormatAvailable(UINT);
+#ifndef CF_DIB
+#define CF_DIB 8
+#endif
+#ifndef CF_DIBV5
+#define CF_DIBV5 17
+#endif
 BOOL IsHungAppWindow(HWND);
 SIZE_T GlobalSize(HANDLE);
 void Sleep(DWORD);

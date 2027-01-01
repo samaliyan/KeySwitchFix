@@ -10,6 +10,8 @@ static int first_document;
 static ICoreWebView2Controller *ctl;
 static ICoreWebView2 *view;
 static int ready61,web_failed;
+/* Set for good at exit; web_failed alone is cleared by the next attempt. */
+static int web_closed;
 static HMODULE loader;
 static wchar_t loader_path[MAX_PATH];
 static HANDLE loader_file=INVALID_HANDLE_VALUE;
@@ -25,8 +27,35 @@ static const void *ui_resource(int id,DWORD *n){
 }
 /* Keep the verified copy locked until process exit. Use an absolute path,
    exclusive creation and system-only dependency resolution. */
+/* Copies left by a crash, a shutdown or a failed load. One that a running
+   copy of the program still holds open cannot be deleted, and stays. */
+static void sweep_web_loaders(void){
+    wchar_t pattern[MAX_PATH],path[MAX_PATH];
+    WIN32_FIND_DATAW found;
+    HANDLE find;
+    if(!g_data_directory[0] || !path_join(pattern,MAX_PATH,g_data_directory,L"\\",L"dashboard-*.dll"))return;
+    find=FindFirstFileW(pattern,&found);
+    if(find==INVALID_HANDLE_VALUE)return;
+    do{
+        if(!(found.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) &&
+           path_join(path,MAX_PATH,g_data_directory,L"\\",found.cFileName) && wcscmp(path,loader_path))
+            DeleteFileW(path);
+    }while(FindNextFileW(find,&found));
+    FindClose(find);
+}
+static void drop_web_loader(void){
+    if(loader_file!=INVALID_HANDLE_VALUE){CloseHandle(loader_file);loader_file=INVALID_HANDLE_VALUE;}
+    if(loader_path[0]){DeleteFileW(loader_path);loader_path[0]=0;}
+}
+static int load_web_loader_file(void);
 static int load_web_loader(void){
     if(loader)return 1;
+    sweep_web_loaders();
+    if(load_web_loader_file())return 1;
+    drop_web_loader();   /* never leave a half-written or unloaded copy */
+    return 0;
+}
+static int load_web_loader_file(void){
     DWORD size=0,n=0;
     const void *bytes=ui_resource(223,&size);
     if(!bytes || !size || !g_data_directory[0])return 0;
@@ -65,7 +94,7 @@ static void dash_init(void){
 static void dash_sync(const wchar_t *status){
     if(!view || !ready61)return;
     wchar_t text[12000];
-    EnterCriticalSection(&engine_lock);
+    lock_engine();
     unsigned pair=0;
     for(int i=1;i<=2;i++){
         int id=locale_code(borrowed?original_pair[i].code:g_slots[i].code);
@@ -87,7 +116,7 @@ static void dash_sync(const wchar_t *status){
     for(int i=0;i<set_count;i++)if(!wcspbrk(sets[i].app,L"|;="))
         n+=swprintf(text+n,12000-n,L"%ls=%u;",sets[i].app,sets[i].mask);
     swprintf(text+n,12000-n,L"|%ls",status);
-    LeaveCriticalSection(&engine_lock);
+    unlock_engine();
     view->lpVtbl->PostWebMessageAsString(view,text);
 }
 static int dash_command(const wchar_t *cmd){
@@ -103,7 +132,7 @@ static int dash_command(const wchar_t *cmd){
         ui_index=i<0?locale_id(GetUserDefaultUILanguage()):(int)i;
         if(ui_index<0)ui_index=0;
         LONG_PTR ex=GetWindowLongPtrW(g_window,GWL_EXSTYLE);
-        SetWindowLongPtrW(g_window,GWL_EXSTYLE,locales[i].rtl?ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
+        SetWindowLongPtrW(g_window,GWL_EXSTYLE,locales[ui_index].rtl?ex|WS_EX_LAYOUTRTL:ex&~(LONG_PTR)WS_EX_LAYOUTRTL);
         rebuild_for_dpi(g_window,g_monitor_dpi,NULL);
         return 1;
     }
@@ -156,9 +185,19 @@ static void resize_dashboard(void){
         ctl->lpVtbl->NotifyParentWindowPositionChanged(ctl);
     }
 }
+/* Said in English in every interface language: the catalogs have no such
+   sentence yet, and a clear one matters more here than a translated one. */
 static void runtime_notice(void){
-    MessageBoxW(NULL,L"KeySwitchFix   ·   Microsoft Edge WebView2 Runtime\nhttps://developer.microsoft.com/microsoft-edge/webview2/",
-        TR(L"Settings"),MB_ICONWARNING|MB_OK|MB_SETFOREGROUND);
+    static int showing;
+    if(showing)return;   /* the tray can ask again while the box is open */
+    showing=1;
+    if(MessageBoxW(NULL,
+        L"The settings window needs the Microsoft Edge WebView2 Runtime, which was not found or did not start.\n\n"
+        L"KeySwitchFix keeps correcting your typing without it; only the settings window is unavailable.\n\n"
+        L"Open the Microsoft download page now? After installing the runtime, open Settings again from the tray icon.",
+        L"KeySwitchFix " APP_VERSION,MB_ICONWARNING|MB_YESNO|MB_SETFOREGROUND|MB_TOPMOST)==IDYES)
+        ShellExecuteW(NULL,L"open",L"https://developer.microsoft.com/microsoft-edge/webview2/",NULL,NULL,SW_SHOWNORMAL);
+    showing=0;
 }
 static void dash_fallback(void){
 #ifdef KSF_DASH_TEST
@@ -192,11 +231,11 @@ static void dispatch_dashboard(const wchar_t *cmd){
     }else if(!wcscmp(cmd,L"detect")){
         dash_found=multi_detect(0);reply=L"detect";
     }else{
-        EnterCriticalSection(&engine_lock);
+        lock_engine();
         resync_after_contention();
         if(!dash_command(cmd))reply=L"error";
         else if(!wcsncmp(cmd,L"mask ",5))reply=L"mask";
-        LeaveCriticalSection(&engine_lock);
+        unlock_engine();
     }
     dash_sync(reply);
 }
@@ -301,8 +340,23 @@ HANDLER(on_environment,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandle
     return S_OK;
 }
 #undef HANDLER
+/* What a failed attempt left behind: a hidden window, perhaps a controller
+   and its browser processes. Done here, at the next attempt, and not in
+   dash_fallback, which can run inside a WebView2 callback. */
+static void dash_teardown(void){
+    ready61=0;first_document=0;dash_read=dash_write=0;
+    if(ctl){ctl->lpVtbl->Close(ctl);ctl->lpVtbl->Release(ctl);ctl=NULL;}
+    if(view){view->lpVtbl->Release(view);view=NULL;}
+    if(dash){KillTimer(dash,2);DestroyWindow(dash);dash=NULL;}
+}
 static void dashboard_show(void){
-    if(web_failed || !g_com_ready){runtime_notice();return;}
+    if(web_closed || !g_com_ready){runtime_notice();return;}
+    if(web_failed){
+        /* Try again each time the user asks: the runtime may have been
+           installed since, or the first start was only slow. */
+        dash_teardown();
+        web_failed=0;
+    }
     if(dash){
         dash_found=multi_detect(0);
         ShowWindow(dash,IsIconic(dash)?SW_RESTORE:SW_SHOW);SetForegroundWindow(dash);
@@ -316,7 +370,7 @@ static void dashboard_show(void){
     WNDCLASSW c={0};c.lpfnWndProc=dash_proc;c.hInstance=g_instance;c.lpszClassName=L"KeySwitchFix.Dashboard.61";
     c.hIcon=LoadIconW(g_instance,MAKEINTRESOURCEW(IDI_APP));c.hCursor=LoadCursorW(NULL,IDC_ARROW);
     c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
-    if(!RegisterClassW(&c)){dash_fallback();return;}
+    if(!RegisterClassW(&c) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){dash_fallback();return;}
     RECT area;work_area_for(NULL,&area);
     int width=min(area.right-area.left,scale(1066)),height=min(area.bottom-area.top,scale(800));
     dash=CreateWindowExW(WS_EX_APPWINDOW,c.lpszClassName,L"KeySwitchFix " APP_VERSION,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
@@ -329,16 +383,15 @@ static void dashboard_show(void){
 #else
     ShowWindow(dash,SW_SHOWNORMAL);SetForegroundWindow(dash);
 #endif
-    SetTimer(dash,2,20000,NULL);
+    /* A cold start of the runtime on a slow disk can take most of a
+       minute; giving up earlier reported a missing runtime that was there. */
+    SetTimer(dash,2,60000,NULL);
     if(FAILED(create(NULL,folder,NULL,&on_environment)))dash_fallback();
 }
 static void dashboard_close(void){
-    web_failed=1;ready61=0;
-    if(ctl){ctl->lpVtbl->Close(ctl);ctl->lpVtbl->Release(ctl);ctl=NULL;}
-    if(view){view->lpVtbl->Release(view);view=NULL;}
-    if(dash){DestroyWindow(dash);dash=NULL;}
-    if(loader_file!=INVALID_HANDLE_VALUE)CloseHandle(loader_file);
-    if(loader)FreeLibrary(loader);
-    if(loader_path[0])DeleteFileW(loader_path);
+    web_failed=web_closed=1;
+    dash_teardown();
+    if(loader){FreeLibrary(loader);loader=NULL;}
+    drop_web_loader();
 }
 

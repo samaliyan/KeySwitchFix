@@ -107,7 +107,11 @@ static int choose_word_file(HWND w,wchar_t *path,int save) {
     f.lStructSize=sizeof(f);f.hwndOwner=w;f.lpstrFile=path;f.nMaxFile=MAX_PATH;
     f.lpstrFilter=L"Word lists (*.txt)\0*.txt\0";f.lpstrDefExt=L"txt";
     f.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
-    return save?GetSaveFileNameW(&f):GetOpenFileNameW(&f);
+    /* The picker stays open as long as the user likes: without the lock. */
+    int depth=modal_begin();
+    BOOL chosen=save?GetSaveFileNameW(&f):GetOpenFileNameW(&f);
+    modal_end(depth);
+    return chosen;
 }
 static void studio_words(HWND w) {
     wchar_t search[KS_MAX_WORD+1];

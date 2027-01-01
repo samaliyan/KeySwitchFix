@@ -52,10 +52,22 @@ static int ime_active(HWND foreground){
     }
     return foreground==ime_owner;
 }
+static void ime_event_locked(DWORD event,HWND window,DWORD thread);
+/* A WinEvent callback runs inside GetMessage, outside the window procedure:
+   it must take the engine lock itself, like focus_event_proc. */
 static void CALLBACK ime_event(HWINEVENTHOOK hook,DWORD event,HWND window,
         LONG object,LONG child,DWORD thread,DWORD when){
     (void)hook;(void)object;(void)child;(void)when;
     if(!window)return;
+#ifndef KS_WIN32SIM
+    lock_engine();
+    ime_event_locked(event,window,thread);
+    unlock_engine();
+#else
+    ime_event_locked(event,window,thread);
+#endif
+}
+static void ime_event_locked(DWORD event,HWND window,DWORD thread){
     if(event==EVENT_OBJECT_IME_HIDE){
         if(window!=ime_popup)return;
         ime_owner=ime_popup=NULL;

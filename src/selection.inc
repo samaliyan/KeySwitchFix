@@ -36,6 +36,9 @@ static void clipboard_snapshot_take(CLIPBOARD_SNAPSHOT *snapshot) {
     if (!open_clipboard_retry()) return;
     snapshot->valid = 1;
     snapshot->sequence = GetClipboardSequenceNumber();
+    /* A copied picture is held as a DIB; the bitmap and palette next to it
+       are made from that by Windows and come back with it. */
+    int picture_saved = IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_DIBV5);
     while ((format = EnumClipboardFormats(format)) != 0) {
         HANDLE handle;
         SIZE_T size;
@@ -44,7 +47,8 @@ static void clipboard_snapshot_take(CLIPBOARD_SNAPSHOT *snapshot) {
         if (!clipboard_format_copyable(format)) {
             /* Windows synthesizes legacy text from Unicode. Non-text handles
                require format-specific duplication, so refuse the operation. */
-            if (format != CF_TEXT && format != CF_OEMTEXT && format != CF_LOCALE)
+            if (format != CF_TEXT && format != CF_OEMTEXT && format != CF_LOCALE &&
+                !(picture_saved && (format == CF_BITMAP || format == CF_PALETTE)))
                 snapshot->partial = 1;
             continue;
         }
@@ -500,6 +504,15 @@ static void continue_selection_cleanup(void) {
         DWORD observed=GetClipboardSequenceNumber();
         if (observed!=g_cleanup_sequence && clipboard_owned_by_cleanup_target() &&
             g_key_serial==g_cleanup_key_serial) g_cleanup_sequence=observed;
+        if (observed==g_cleanup_sequence) {
+            /* The copy has not landed yet. Restoring now would be undone
+               by it a moment later, and the selection would stay on the
+               clipboard for good: wait for it first (step 8). */
+            g_cleanup_step = 8;
+            g_cleanup_retries = 0;
+            SetTimer(g_window, ID_TIMER_CLEANUP, 120, NULL);
+            return;
+        }
         g_cleanup_step = 4;   /* put the user's clipboard back */
     }
     switch (g_cleanup_step) {
@@ -682,6 +695,23 @@ commit_selection:
             set_activity(TR(L"Cleaned selection sent for paste."));
             g_cleanup_step = 4;
             SetTimer(g_window, ID_TIMER_CLEANUP, 900, NULL);
+            return;
+        }
+        case 8: {
+            /* Cancelled after Ctrl+C was sent: give the application's copy
+               up to 0.7 s to arrive, then put the user's clipboard back
+               over it. When nothing arrives the clipboard was never
+               touched, and there is nothing to restore. */
+            DWORD observed=GetClipboardSequenceNumber();
+            if (observed!=g_cleanup_sequence) {
+                if (clipboard_owned_by_cleanup_target() && g_key_serial==g_cleanup_key_serial)
+                    g_cleanup_sequence=observed;
+                g_cleanup_retries = 0;
+                g_cleanup_step = 4;
+                return;
+            }
+            if (++g_cleanup_retries < 6) return;
+            finish_selection_cleanup();
             return;
         }
         case 4:

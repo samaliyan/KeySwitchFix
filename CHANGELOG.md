@@ -1,3 +1,16 @@
+## [Unreleased]
+
+Fixes found in a review of 6.2.0. No new features.
+
+- Correction no longer stops while a message box, a file picker or the tray menu is open. They were shown with the engine lock held, so every key passed through uncorrected until they were closed (also on a first run without WebView2). The locking contract is now written down in `src/app.c`.
+- IME pop-up events change the engine state under the lock.
+- A key the engine must swallow (Tab, Esc, F8, Backspace for Undo) waits a few milliseconds for a busy UI thread instead of reaching the application; a key-up is no longer swallowed after keys passed through unseen; a busy UI thread is not taken for a detached hook.
+- Choosing "Windows" as the interface language read outside the locale table and could flip the window direction at random.
+- WebView2: a clear message with a button to the download page; Settings tries again each time it is opened, so installing the runtime no longer needs a restart; a slow first start (up to a minute) is not reported as a missing runtime; loader copies left in the data folder by a crash or shutdown are removed.
+- A clean-up or conversion cancelled right after the copy was sent no longer leaves the selection on the clipboard; a copied picture no longer blocks clean-up.
+- Spelling for the 28 additional languages applies a swap of two letters without asking only in words of five letters or more.
+- The Persian interface (menus, messages, Setup) was rewritten by hand: 374 strings. Statistics no longer append the English plural "s" in other languages.
+
 ## [6.2.0] — Stable
 
 - Move all seven advanced settings sections into the dashboard, including application profiles, personal words and diagnostics. WebView2 is now required for settings.

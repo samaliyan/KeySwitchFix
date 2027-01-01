@@ -9,6 +9,9 @@ static volatile LONG missed_release;
 static void resync_after_contention(void) {
     if (InterlockedExchange(&missed_release,0)) resync_modifiers();
     if (InterlockedExchange(&missed_input,0)) {
+        /* Keys passed through unseen: a key-down swallowed before them may
+           have lost its key-up, and must not swallow a later one. */
+        ZeroMemory(g_suppressed_at,sizeof(g_suppressed_at));
         ++g_key_serial; ++g_click_serial;
         engine_reset_for_focus();
         g_word_untrusted=1;
@@ -21,10 +24,26 @@ static void resync_after_contention(void) {
 static LRESULT CALLBACK on_key(int code,WPARAM wp,LPARAM lp) {
     if (code<0 || ((const KBDLLHOOKSTRUCT*)lp)->dwExtraInfo==INPUT_MARKER)
         return CallNextHookEx(NULL,code,wp,lp);
-    if (!TryEnterCriticalSection(&engine_lock)) {
+    int locked=TryEnterCriticalSection(&engine_lock);
+    if (!locked && (wp==WM_KEYDOWN || wp==WM_SYSKEYDOWN)) {
+        /* The UI thread holds the lock for a timer tick or a message: a
+           few milliseconds. A key the engine must swallow (Tab, Esc or F8
+           on a suggestion, Backspace for Undo) would otherwise reach the
+           application. Wait briefly, far inside the hook time-out, before
+           letting the key through untouched. */
+        int attempt;
+        for (attempt=0;attempt<4 && !locked;++attempt) {
+            Sleep(1);
+            locked=TryEnterCriticalSection(&engine_lock);
+        }
+    }
+    if (!locked) {
         /* WM_HOTKEY can be dispatched before its key-up events. Releasing
            these keys does not move the caret. Never discard a real press. */
         DWORD vk=((const KBDLLHOOKSTRUCT*)lp)->vkCode;
+        /* The hook is alive: the watchdog must not take a busy UI thread
+           for a detached hook and reinstall it. */
+        g_last_hook_tick=GetTickCount();
         if ((wp==WM_KEYUP || wp==WM_SYSKEYUP) &&
             (vk==VK_CONTROL || vk==VK_LCONTROL || vk==VK_RCONTROL ||
              vk==VK_LWIN || vk==VK_RWIN || vk=='X' || vk=='Z' || vk=='Y' || vk=='J' || vk=='U'))
@@ -93,9 +112,9 @@ static int install_hooks(void) {
 }
 static void CALLBACK focus_event_proc(HWINEVENTHOOK h,DWORD event,HWND w,LONG obj,
                                       LONG child,DWORD tid,DWORD tick) {
-    EnterCriticalSection(&engine_lock);
+    lock_engine();
     process_focus_event(h,event,w,obj,child,tid,tick);
-    LeaveCriticalSection(&engine_lock);
+    unlock_engine();
 }
 #else
 #define focus_event_proc process_focus_event

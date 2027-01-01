@@ -236,7 +236,12 @@ static int multi_boundary(HWND w,UINT key) {
         return apply_decision(w,&d,g_word_count,key,0)?1:-1;
     }
     if(dst<0 && !rank && spell_extra && !focus_facts(w)->no_spelling && !focus_facts(w)->autocorrect_app && profile_spell()!=KS_SPELL_OFF && multi_spell(id,d.original,d.replacement)){
-        int simple=edit_quality(d.original,d.replacement)==4;
+        /* Two swapped letters are applied without asking only from five
+           letters up. In three or four, a swap turns one real word, name
+           or abbreviation into another (acm/cam, andrae/andrea), and the
+           pack word list is the only thing that says the typed one is
+           unknown: those are suggested, or left to Aggressive. */
+        int simple=edit_quality(d.original,d.replacement)==4 && wcslen(d.original)>=5;
         if(!simple && profile_spell()!=KS_SPELL_AGGRESSIVE && !suggest_mode)return 0;
         d.target_slot=src;d.confidence=simple?72:50;
         if(!allow_decision(w,&d,key,0,1) || !send_replacement(w,g_word_count,d.replacement,key,0,src))return -1;

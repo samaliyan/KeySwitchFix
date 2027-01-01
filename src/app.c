@@ -217,6 +217,7 @@ static int ui_index;
 #define TR(s) translated_ui((s),ui_index)
 #else
 #define TR(s) (s)
+#define ui_index 0   /* the simulation is English */
 #endif
 static HWND g_window;
 static HWND g_status_label;
@@ -251,12 +252,62 @@ static int g_cleanup_hotkey_registered;
 /* The newer version the opt-in update check found, or empty. */
 static wchar_t g_update_version[24];
 #ifndef KS_WIN32SIM
+/*
+ * The locking contract (6.2.1). Everything the engine knows (the word
+ * being typed, the history, the Undo record, focus facts, settings) is
+ * shared by two threads and guarded by engine_lock:
+ *   - the input thread (input_thread.inc) runs the low-level hooks. It only
+ *     TRIES the lock and lets the key through untouched when it cannot
+ *     have it, so typing is never held up;
+ *   - the UI thread holds the lock for the whole of every window message
+ *     (main_window_proc), WinEvent callback and dashboard request.
+ * Therefore the UI thread must never wait for the user while it holds the
+ * lock: a message box, a file picker or a popup menu left open would
+ * switch correction off silently for as long as it stays open. Such calls
+ * go through modal_begin()/modal_end(), which give the lock up for their
+ * duration (MessageBoxW is wrapped below; see also studio.inc and the tray
+ * menu). Code after a modal call must not assume the engine state it saw
+ * before: the input thread may have typed a whole sentence meanwhile.
+ */
 static CRITICAL_SECTION engine_lock;
 static volatile LONG missed_input;
 #define INPUT_STALE() (InterlockedCompareExchange(&missed_input,0,0)!=0)
+/* How deep the UI thread holds the lock. Only the UI thread changes it,
+   and only while it holds the lock. */
+static int engine_lock_depth;
+static void lock_engine(void) {
+    EnterCriticalSection(&engine_lock);
+    ++engine_lock_depth;
+}
+static void unlock_engine(void) {
+    --engine_lock_depth;
+    LeaveCriticalSection(&engine_lock);
+}
+static int modal_begin(void) {
+    int depth = engine_lock_depth;
+    int i;
+    engine_lock_depth = 0;
+    for (i = 0; i < depth; ++i) LeaveCriticalSection(&engine_lock);
+    return depth;
+}
+static void modal_end(int depth) {
+    int i;
+    for (i = 0; i < depth; ++i) EnterCriticalSection(&engine_lock);
+    engine_lock_depth = depth;
+}
 #else
 #define INPUT_STALE() 0
+#define modal_begin() 0
+#define modal_end(depth) ((void)(depth))
 #endif
+/* Every message box of the program: shown without the engine lock. */
+static int ks_message_box(HWND owner, LPCWSTR text, LPCWSTR caption, UINT flags) {
+    int depth = modal_begin();
+    int result = (MessageBoxW)(owner, text, caption, flags);
+    modal_end(depth);
+    return result;
+}
+#define MessageBoxW ks_message_box
 static int g_convert_hotkey_registered;
 static int convert_choice;
 static UINT convert_key(void) { return (UINT)L"ZYJU"[convert_choice]; }
@@ -5895,7 +5946,12 @@ static void show_tray_menu(int x, int y) {
 #endif
     SetMenuDefaultItem(menu, IDM_OPEN, FALSE);
     SetForegroundWindow(g_window);
-    TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, x, y, 0, g_window, NULL);
+    {
+        /* The menu stays open for as long as the user looks at it. */
+        int depth = modal_begin();
+        TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, x, y, 0, g_window, NULL);
+        modal_end(depth);
+    }
     /* Required after TrackPopupMenu from a tray icon (KB Q135788), otherwise
        the menu does not dismiss when the user clicks elsewhere. */
     PostMessageW(g_window, WM_NULL, 0, 0);
@@ -6795,7 +6851,9 @@ static void update_diagnostics_ui(void) {
             swprintf(top, 160, TR(L"\nMost corrected this session: %ls\x200E (%u)"), word, count);
         swprintf(buffer, sizeof(buffer) / sizeof(buffer[0]),
                  TR(L"%ld active days, about %ld minute%ls saved in total.%ls"),
-                 g_stats.days_active, minutes, minutes == 1 ? L"" : L"s", top);
+                 g_stats.days_active, minutes,
+                 /* The English plural ending, not a translatable word. */
+                 ui_index == 0 && minutes != 1 ? L"s" : L"", top);
         set_label_text(g_stats_label, buffer);
     }
     if (g_memory_active)
@@ -7561,10 +7619,10 @@ static void hide_dashboard(HWND window) {
 static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lparam);
 static LRESULT CALLBACK main_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
 #ifndef KS_WIN32SIM
-    EnterCriticalSection(&engine_lock);
+    lock_engine();
     if (!g_engine_depth) resync_after_contention();
     LRESULT result=window_dispatch(window,message,wparam,lparam);
-    LeaveCriticalSection(&engine_lock);
+    unlock_engine();
     return result;
 #else
     return window_dispatch(window,message,wparam,lparam);
@@ -8483,7 +8541,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     }
 
 #ifndef KS_WIN32SIM
-    EnterCriticalSection(&engine_lock);
+    lock_engine();
 #endif
     stats_load();
     snippets_reload(1);
@@ -8545,7 +8603,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     else ShowWindow(g_window, SW_HIDE);
 
 #ifndef KS_WIN32SIM
-    LeaveCriticalSection(&engine_lock);
+    unlock_engine();
 #endif
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         /* Tab, arrows, mnemonics and Ctrl+Tab inside the dashboard. */
