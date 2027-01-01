@@ -1,3 +1,8 @@
+## [6.3.0] - Unreleased
+
+- Self-contained language packs, safer spelling and bounded clipboard reads.
+- Unicode and HTML character references in formatted selections.
+
 ## [6.2.1] — Stable
 
 Fixes found in a review of 6.2.0. No new features. See [6.2.1](docs/V621.md).

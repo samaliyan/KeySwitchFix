@@ -15,6 +15,28 @@
 #include "locales.h"
 #include "native_theme.inc"
 static HFONT setup_heading;
+static int setup_language(void);
+static unsigned selected_packs=~0u;
+static INT_PTR CALLBACK choose_packs(HWND w,UINT m,WPARAM p,LPARAM l) {
+    (void)l;
+    if(m==WM_INITDIALOG){
+        native_palette(w,native_dark);
+        const wchar_t *const *labels=locales[setup_language()].label;
+        SetWindowTextW(w,labels[1]);SetDlgItemTextW(w,IDOK,labels[5]);SetDlgItemTextW(w,IDCANCEL,labels[6]);
+        for(int i=2;i<LANG_COUNT;i++){
+            SendDlgItemMessageW(w,910,LB_ADDSTRING,0,(LPARAM)locales[i].label[0]);
+            SendDlgItemMessageW(w,910,LB_SETSEL,!!(selected_packs&(1u<<i)),i-2);
+        }
+        return TRUE;
+    }
+    if(m==WM_COMMAND && LOWORD(p)==IDOK){
+        selected_packs=0;
+        for(int i=2;i<LANG_COUNT;i++)if(SendDlgItemMessageW(w,910,LB_GETSEL,i-2,0)>0)selected_packs|=1u<<i;
+        EndDialog(w,1);return TRUE;
+    }
+    if(m==WM_COMMAND && LOWORD(p)==IDCANCEL){EndDialog(w,0);return TRUE;}
+    return native_dialog(w,m,p,l,IDOK);
+}
 
 static int setup_language(void) {
     WORD id=GetUserDefaultUILanguage();
@@ -31,7 +53,7 @@ static int setup_language(void) {
 #define SETUP_LABEL(i,fallback) fallback
 #endif
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.2.1"
+#define APP_VERSION L"6.3.0"
 #define APP_WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 #define WM_APP_EXIT (WM_APP + 9)
 
@@ -340,6 +362,12 @@ static int install_language_packs(void) {
             ok = 0;
             continue;
         }
+#ifndef KS_WIN32SIM
+        int skip=0;
+        for(int j=2;j<LANG_COUNT;j++)
+            if(!wcsncmp(names[kept],locales[j].code,2) && names[kept][2]==L'.' && !(selected_packs&(1u<<j)))skip=1;
+        if(skip)continue;
+#endif
         if (!write_whole_file(staged, bundle + offset, length) ||
             !MoveFileExW(staged, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             DeleteFileW(staged);
@@ -551,6 +579,9 @@ static int perform_install(HWND dialog, int startup) {
 
 static void show_install_complete(HWND dialog) {
     wchar_t result_text[448];
+#ifndef KS_WIN32SIM
+    ShowWindow(GetDlgItem(dialog,909),SW_HIDE);
+#endif
     g_install_complete = 1;
     SetWindowTextW(dialog, TR(L"KeySwitchFix Setup — Installation complete"));
     SetDlgItemTextW(dialog, IDC_INSTALL_TITLE, TR(L"Installation complete"));
@@ -629,6 +660,9 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
             SetWindowTextW(dialog,L"KeySwitchFix " APP_VERSION);
             SetDlgItemTextW(dialog,IDC_INSTALL_NOTE,SETUP_LABEL(20,L"Current Windows account"));
             SetDlgItemTextW(dialog,IDC_INSTALL_TEXT,SETUP_LABEL(14,L"Automatic correction"));
+            HRSRC packs=FindResourceW(g_instance,MAKEINTRESOURCEW(IDR_LANGUAGE_BUNDLE),RT_RCDATA);
+            if(!packs || SizeofResource(g_instance,packs)<=8)ShowWindow(GetDlgItem(dialog,909),SW_HIDE);
+            SetDlgItemTextW(dialog,909,locales[setup_language()].label[1]);
             SetDlgItemTextW(dialog,IDC_INSTALL,SETUP_LABEL(9,L"Install"));
             SetDlgItemTextW(dialog,IDC_INSTALL_TITLE,SETUP_LABEL(9,L"Install"));
             SetDlgItemTextW(dialog,IDC_CANCEL,SETUP_LABEL(6,L"Cancel"));
@@ -643,6 +677,11 @@ static INT_PTR CALLBACK installer_dialog_proc(HWND dialog, UINT message, WPARAM 
             return TRUE;
         }
         case WM_COMMAND:
+#ifndef KS_WIN32SIM
+            if(LOWORD(wparam)==909 && !g_install_complete){
+                DialogBoxParamW(g_instance,MAKEINTRESOURCEW(909),dialog,choose_packs,0);return TRUE;
+            }
+#endif
             if (LOWORD(wparam) == IDC_INSTALL) {
                 if (g_install_complete) {
                     g_launch_after_finish =

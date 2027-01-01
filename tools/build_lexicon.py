@@ -1,5 +1,5 @@
 """Offline edit-distance-one index. Generate with wordfreq 3.1.1."""
-from build_language_pack import LANGUAGES, collect, wordfreq_source
+
 from pathlib import Path
 import struct
 import unicodedata
@@ -21,13 +21,3 @@ def block(words):
         variants.add(''.join(c for c in unicodedata.normalize("NFD",word) if not unicodedata.combining(c)))
         entries.extend((signature(v),pos) for v in variants)
     return struct.pack('<I',len(entries))+b''.join(struct.pack('<II',k,v) for k,v in sorted(entries))+strings
-
-if __name__=='__main__':
-    data=bytearray(b'KSX1'+struct.pack('<I',len(LANGUAGES))+bytes(12*len(LANGUAGES)))
-    for i,code in enumerate(sorted(LANGUAGES)):
-        words,_=collect(code,LANGUAGES[code][-1],wordfreq_source(code))
-        part=block(words)
-        struct.pack_into('<4sII',data,8+12*i,code.encode('ascii'),len(data),len(part))
-        data.extend(part)
-        print(code,len(part),flush=True)
-    Path('resources/lexicon.bin').write_bytes(data)

@@ -52,11 +52,20 @@ function selectProfile(index){
  if(!next)return;
  appName=next;query='';dirty=false;mask=initialMask()||state.pair;render()
 }
+function packPanel(){
+ const options=catalog.map((x,i)=>i<2?'':'<option value="'+i+'">'+(state.installed&(1<<i)?'✓ ':'')+esc(x.name)+'</option>').join('');
+ return box('<div class="actions"><label>.kslang <select id="packChoice">'+options+'</select></label>'+
+  btn('＋ / ↻ .kslang',"packChange('+')",'secondary')+btn('− .kslang',"packChange('-')",'secondary')+'</div>');
+}
+function packChange(op){
+ const id=$('packChoice').value;
+ changes(()=>send('pack'+op+' '+id));
+}
 function langSettings(){
  let profile=page===3;
  const profiles=[...state.apps.keys()].map((v,i)=>btn(esc(v),'selectProfile('+i+')',v===appName.trim().toLowerCase()?'primary':'secondary')).join('');
  const appInput=profile?'<div class="actions subhead">'+profiles+'</div><label>'+t(47)+'<input id=exe class=field dir=ltr maxlength=127 placeholder="notepad.exe" list=apps value="'+esc(appName)+'"></label><datalist id=apps>'+[...state.apps.keys()].map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>':'';
- return box(appInput+'<div class="row wrap"><span>'+t(31)+'</span><span id=count class=code></span></div><input id=q class=field aria-label="'+t(32)+'" placeholder="'+t(32)+'…" value="'+esc(query)+'"><div class=actions>'+btn(t(33),'save(false)','primary')+btn(t(35),"changes(()=>send('detect'))",'secondary')+btn(t(profile?75:34),'save(true)','link')+'</div><div class=chips id=chips></div>')+(!profile?box(setting(7,56,false)):'')
+ return box(appInput+'<div class="row wrap"><span>'+t(31)+'</span><span id=count class=code></span></div><input id=q class=field aria-label="'+t(32)+'" placeholder="'+t(32)+'…" value="'+esc(query)+'"><div class=actions>'+btn(t(33),'save(false)','primary')+btn(t(35),"changes(()=>send('detect'))",'secondary')+btn(t(profile?75:34),'save(true)','link')+'</div><div class=chips id=chips></div>')+(!profile?box(setting(7,56,false))+packPanel():'')
 }
 function overview(){
  const pair=examples[sample],enabled=state.bits&1;
@@ -80,7 +89,7 @@ function render(){
  let content=page===6?advancedView():page===0?overview():page===1||page===3?langSettings():page===2?
  box(setting(1,19)+setting(2,21)+setting(3,23)+setting(4,25)+setting(6,29)+setting(7,56,false))+box(btn(t(63),"advanced(3)",'secondary')):page===4?stats():
  box('<div class="row line">'+t(36)+picker+btn('Windows',"send('ui -1')",'secondary')+'</div><div class="row line">'+t(37)+theme+'</div>'+setting(5,27)+setting(6,29))+box('<div class=actions>'+btn(t(39),"advanced(0)",'secondary')+btn(t(61),"go(1)",'secondary')+btn(t(63),"advanced(3)",'secondary')+'</div>');
- $('app').innerHTML='<header><div class=title dir=ltr><span class=mark>'+I('logo')+'</span>KeySwitchFix</div><div class=actions>'+I('globe')+picker+theme+'</div></header><div class=shell><aside><small>'+t(6)+'</small>'+['home','globe','type','app','stats','settings'].map((k,i)=>btn(I(k)+t(i),'go('+i+')',(i===page||page===6&&i===5)?'on':'')).join('')+'<div class=end><small>KeySwitchFix · 6.2.1</small></div></aside><main>'+top+content+'</main></div><footer><div class=title>'+I('shield')+t(40)+'</div>'+btn(t(39),"advanced(0)",'link')+'</footer>';
+ $('app').innerHTML='<header><div class=title dir=ltr><span class=mark>'+I('logo')+'</span>KeySwitchFix</div><div class=actions>'+I('globe')+picker+theme+'</div></header><div class=shell><aside><small>'+t(6)+'</small>'+['home','globe','type','app','stats','settings'].map((k,i)=>btn(I(k)+t(i),'go('+i+')',(i===page||page===6&&i===5)?'on':'')).join('')+'<div class=end><small>KeySwitchFix · 6.3.0</small></div></aside><main>'+top+content+'</main></div><footer><div class=title>'+I('shield')+t(40)+'</div>'+btn(t(39),"advanced(0)",'link')+'</footer>';
  if(page===6)bindAdvanced();
  if($('chips')){
   grid();$('q').oninput=e=>{query=e.target.value;grid()};
@@ -91,8 +100,8 @@ function render(){
 }
 bridge.addEventListener('message',e=>{
  if(e.data.startsWith('ADV')){advancedReply(e.data);return}
- const [ui,dark,bits,maskVal,found,pair,key,hook,statsVal,apps,result]=e.data.split('|');
- const next={ui:+ui,dark:!!+dark,bits:+bits,mask:+maskVal,found:+found,pair:+pair,key:+key,hook:+hook,stats:statsVal.split(',').map(Number),apps:new Map(apps.split(';').filter(Boolean).map(v=>{const [a,b]=v.split('=');return [a.toLowerCase(),+b]}))};
+ const [ui,dark,bits,maskVal,found,pair,key,hook,statsVal,apps,result,installed]=e.data.split('|');
+ const next={installed:+installed,ui:+ui,dark:!!+dark,bits:+bits,mask:+maskVal,found:+found,pair:+pair,key:+key,hook:+hook,stats:statsVal.split(',').map(Number),apps:new Map(apps.split(';').filter(Boolean).map(v=>{const [a,b]=v.split('=');return [a.toLowerCase(),+b]}))};
  if(result==='tick'&&state&&state.bits===next.bits&&state.ui===next.ui&&state.hook===next.hook&&state.mask===next.mask&&state.found===next.found&&state.key===next.key&&state.pair===next.pair&&page!==4)return;
  const old=state;
  state=next;

@@ -61,6 +61,13 @@ static int exercise(void) {
     CHECK(perform_install(NULL,0));
     CHECK(g_shortcuts_created && !*g_install_problems);
     swprintf(pack,MAX_PATH,L"%ls\\de.kslang",g_languages_directory);
+#ifdef KSF_BASE
+    CHECK(GetFileAttributesW(pack)==INVALID_FILE_ATTRIBUTES);
+    CHECK(GetFileAttributesW(g_app_path)!=INVALID_FILE_ATTRIBUTES);
+    CHECK(perform_uninstall(1,0));
+    puts("PASS base installation without language files, shortcuts and removal");
+    return 0;
+#endif
     CHECK(GetFileAttributesW(pack)!=INVALID_FILE_ATTRIBUTES);
     CHECK(GetFileAttributesW(g_app_path)!=INVALID_FILE_ATTRIBUTES);
     CHECK(GetFileAttributesW(g_uninstaller_path)!=INVALID_FILE_ATTRIBUTES);
@@ -73,6 +80,16 @@ static int exercise(void) {
         printf("%ls\n",part+1);
         return 0;
     }
+    HWND picker=CreateDialogParamW(g_instance,MAKEINTRESOURCEW(909),NULL,choose_packs,0);
+    CHECK(picker && SendDlgItemMessageW(picker,910,LB_GETCOUNT,0,0)==28);
+    DestroyWindow(picker);
+    selected_packs=1u<<5;
+    CHECK(install_language_packs() && GetFileAttributesW(pack)!=INVALID_FILE_ATTRIBUTES);
+    wchar_t other[MAX_PATH];swprintf(other,MAX_PATH,L"%ls\\fr.kslang",g_languages_directory);
+    CHECK(GetFileAttributesW(other)==INVALID_FILE_ATTRIBUTES);
+    selected_packs=~0u;
+    CHECK(install_language_packs() && GetFileAttributesW(other)!=INVALID_FILE_ATTRIBUTES);
+    puts("PASS selective German install and restoring offline languages");
     CHECK(WritePrivateProfileStringW(L"Test",L"Sentinel",L"17",g_settings_path));
     CHECK(perform_install(NULL,0) && !*g_install_problems);
     CHECK(GetPrivateProfileIntW(L"Test",L"Sentinel",0,g_settings_path)==17);

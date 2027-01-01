@@ -1,25 +1,12 @@
-/* Memory-mapped, read-only deletion index. A matching signature is just a
-   shortlist: verify each candidate against the actual UTF-16 input. */
+/* Index lifetime is identical to the owning language pack. */
 typedef struct {const BYTE *entries,*words;DWORD count,bytes;} EDIT_INDEX;
-static EDIT_INDEX indexes[LANG_COUNT];
 static DWORD lex32(const BYTE *p){DWORD n;memcpy(&n,p,4);return n;}
-static void lex_init(void){
-    if(indexes[2].entries)return;
-    HRSRC res=FindResourceW(g_instance,MAKEINTRESOURCEW(221),RT_RCDATA);
-    if(!res)return;
-    DWORD size=SizeofResource(g_instance,res);
-    const BYTE *p=LockResource(LoadResource(g_instance,res));
-    if(!p || size<8+12*28 || memcmp(p,"KSX1",4) || lex32(p+4)!=28)return;
-    for(int i=0;i<28;i++){
-        const BYTE *q=p+8+i*12;
-        DWORD start=lex32(q+4),len=lex32(q+8);
-        if(start>size || len>size-start || len<4 || (start&1))continue;
-        DWORD count=lex32(p+start);
-        if(count>(len-4)/8)continue;
-        wchar_t code[]={q[0],q[1],0};
-        int id=locale_code(code);
-        if(id>=2)indexes[id]=(EDIT_INDEX){p+start+4,p+start+4+8*count,count,len-4-8*count};
-    }
+static EDIT_INDEX pack_index(int id){
+    const KS_LANG_PACK *pack=&inventory[id].slot.pack;
+    const BYTE *p=pack->edit_data;
+    if(!p)return (EDIT_INDEX){0};
+    DWORD count=lex32(p);
+    return (EDIT_INDEX){p+4,p+4+8*count,count,pack->edit_bytes-4-8*count};
 }
 static DWORD lex_hash(const wchar_t *s,int skip){
     DWORD h=2166136261u;
@@ -52,7 +39,7 @@ static int edit_quality(const wchar_t *a,const wchar_t *b){
     return 0;
 }
 static int lex_spell(int id,const wchar_t *word,wchar_t *out){
-    const EDIT_INDEX *ix=&indexes[id];
+    EDIT_INDEX index=pack_index(id); const EDIT_INDEX *ix=&index;
     int n=(int)wcslen(word),top=0,second=0;
     const wchar_t *winner=NULL;
     if(!ix->count || n<3 || n>24)return 0;
@@ -88,7 +75,7 @@ static int lex_spell(int id,const wchar_t *word,wchar_t *out){
     wcscpy(out,winner);return 1;
 }
 static int lex_accent(int id,const wchar_t *word,wchar_t *out){
-    const EDIT_INDEX *ix=&indexes[id];
+    EDIT_INDEX index=pack_index(id); const EDIT_INDEX *ix=&index;
     DWORD h=lex_hash(word,-1);
     const wchar_t *winner=NULL;
     if(id!=13 || wcslen(word)<3)return 0;

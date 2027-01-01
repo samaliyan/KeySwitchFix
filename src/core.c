@@ -1288,6 +1288,17 @@ int ks_pack_parse_header(const unsigned char *data, size_t size, KS_LANG_PACK *p
     return 1;
 }
 
+static uint32_t pack_crc(const unsigned char *p, size_t n) {
+    uint32_t table[256], crc = 0xffffffffu;
+    for (unsigned i=0; i<256; i++) {
+        uint32_t x=i;
+        for (int j=0;j<8;j++) x=(x>>1)^((x&1)?0xedb88320u:0);
+        table[i]=x;
+    }
+    while(n--) crc=table[(crc^*p++)&255]^(crc>>8);
+    return ~crc;
+}
+
 int ks_pack_parse(const unsigned char *data, size_t size, KS_LANG_PACK *pack) {
     uint32_t sections;
     uint32_t index;
@@ -1321,6 +1332,15 @@ int ks_pack_parse(const unsigned char *data, size_t size, KS_LANG_PACK *pack) {
                         profile_add_short(&pack->profile, word);
                     start = stop + 1;
                 }
+                break;
+            }
+            case 7: {
+                const unsigned char *p = data + offset;
+                if (pack->edit_data || (offset & 1) || length < 12 ||
+                    memcmp(p,"KSX2",4) || read_u32_le(p+4)!=pack_crc(p+8,length-8) ||
+                    read_u32_le(p+8) > (length-12)/8) return 0;
+                pack->edit_data=p+8;
+                pack->edit_bytes=length-8;
                 break;
             }
             default:

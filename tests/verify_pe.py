@@ -81,8 +81,13 @@ def main():
     app = PE(app_path)
     uninstall = PE(uninstall_path)
     setup = PE(setup_path)
+    base = PE(ROOT / "dist" / "KeySwitchFix-Base.exe")
+    check(len(base.data)<20000000, "base setup exceeds 20 MB")
+    check(base.resource(10,301)==app_path.read_bytes(), "wrong app in base")
+    check(base.resource(10,302)==uninstall_path.read_bytes(), "wrong uninstaller in base")
+    check(setup.resource(10,303) not in base.data or len(setup.resource(10,303))==8, "unexpected language data in base")
 
-    for pe in (app, uninstall, setup):
+    for pe in (app, uninstall, setup, base):
         check(pe.machine == 0x8664, f"{pe.path}: expected x64 machine")
         check(pe.subsystem == 2, f"{pe.path}: expected Windows GUI subsystem")
 
@@ -91,14 +96,14 @@ def main():
         205: "en-common.bloom", 206: "fa-common.bloom", 207: "en-frequent.bloom",
         208: "fa-frequent.bloom", 209: "en-common-prefix.bloom", 210: "fa-common-prefix.bloom",
         211: "en-rank.bin", 212: "fa-rank.bin", 213: "en-forms.bloom", 214: "fa-forms.bloom", 215: "fa-pairs.bin",
-        216: "en-wide.bloom", 217: "fa-wide.bloom", 218: "en-wide-prefix.bloom", 219: "fa-wide-prefix.bloom", 220: "en-pairs.bin", 221: "lexicon.bin", 222: "dashboard.html", 223: "webview2-loader.bin",
+        216: "en-wide.bloom", 217: "fa-wide.bloom", 218: "en-wide-prefix.bloom", 219: "fa-wide-prefix.bloom", 220: "en-pairs.bin", 222: "dashboard.html", 223: "webview2-loader.bin",
     }
     for resource_id, name in embedded.items():
         check(digest(app.resource(10, resource_id)) == digest((ROOT / "resources" / name).read_bytes()),
               f"KeySwitchFix.exe: resource {resource_id} is not resources/{name}")
     # Every executable carries the manifest: visual styles (comctl32 v6),
     # per-monitor DPI awareness and no elevation request.
-    for pe in (app, uninstall, setup):
+    for pe in (app, uninstall, setup, base):
         manifest = pe.resource(24, 1)
         for needle in (b"Microsoft.Windows.Common-Controls", b"PerMonitorV2", b'level="asInvoker"'):
             check(needle in manifest, f"{pe.path}: manifest lacks {needle.decode()}")

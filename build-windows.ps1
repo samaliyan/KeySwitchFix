@@ -221,11 +221,21 @@ Run $Zig ($common + @("src\installer.c", "resources\installer.res",
           "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-lgdi32", "-luxtheme", "-ldwmapi", "-Wl,/subsystem:windows"))
 
 Sign-ReleaseFile "KeySwitchFix-Setup.exe"
+Step "Base installer"
+Push-Location resources
+Run $Zig @("rc", "/d", "KSF_BASE=1", "/:auto-includes", "gnu", "/c", "65001", "/fo", "base.res", "installer.rc")
+Pop-Location
+Run $Zig ($common + @("src\installer.c", "resources\base.res",
+          "-o", "dist\KeySwitchFix-Base.exe",
+          "-luser32", "-lshell32", "-ladvapi32", "-lole32", "-luuid", "-lgdi32", "-luxtheme", "-ldwmapi", "-Wl,/subsystem:windows"))
+
+Sign-ReleaseFile "KeySwitchFix-Base.exe"
+Run $python @("tools\package_languages.py")
 Step "PE verification"
 Run $python @("tests\verify_pe.py")
 
 Step "Checksums"
-$lines = @(foreach ($name in @("KeySwitchFix-Setup.exe", "KeySwitchFix-Uninstall.exe", "KeySwitchFix.exe")) {
+$lines = @(foreach ($name in @("KeySwitchFix-Base.exe", "KeySwitchFix-Setup.exe", "KeySwitchFix-Uninstall.exe", "KeySwitchFix.exe")) {
     $hash = (Get-FileHash "dist\$name" -Algorithm SHA256).Hash.ToLower()
     "$hash  $name"
 })

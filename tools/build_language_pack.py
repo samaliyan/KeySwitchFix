@@ -295,6 +295,13 @@ def build_pack(code, english_name, native_name, langids, flags, source, model=0)
         (5, build_bloom(common_prefixes, bloom_bits(len(common_prefixes), 12), 8)),
         (6, "\n".join(short).encode("utf-8")),
     ]
+    # A self-contained language pack. Legacy readers skip section seven.
+    import zlib
+    from build_lexicon import block
+    index = block(words)
+    if sum(len(b) for _, b in sections) & 1:
+        sections.append((0, b"\0"))
+    sections.append((7, b"KSX2" + struct.pack("<I", zlib.crc32(index)) + index))
     check_code(code)
     check_langids(langids)
     langid_field = (list(langids) + [0, 0, 0, 0])[:4]

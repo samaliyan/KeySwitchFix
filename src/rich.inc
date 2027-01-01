@@ -42,6 +42,47 @@ static int html_number(const char *src,const char *label,size_t *value) {
     }
     *value=v;return 1;
 }
+/* Decode one scalar or a named reference (sometimes two scalars). */
+static int html_units(const char *p,size_t left,wchar_t units[5],size_t *bytes){
+    if(*p=='&'){
+        size_t n=1;
+        while(n<left && n<34 && p[n]!=';')++n;
+        if(n<left && n<34 && p[n]==';'){
+            *bytes=n+1;
+            if(p[1]=='#'){
+                unsigned value=0,base=10;
+                size_t i=2;
+                if(p[i]=='x'||p[i]=='X'){base=16;i++;}
+                for(;i<n;i++){
+                    const char *digits="0123456789abcdef";
+                    char c=p[i];
+                    if(c>='A'&&c<='F')c+='a'-'A';
+                    const char *d=strchr(digits,c);
+                    if(!d || (unsigned)(d-digits)>=base)return 0;
+                    value=value*base+(unsigned)(d-digits);
+                    if(value>0x10ffff)return 0;
+                }
+                if(!value || (value>=0xd800 && value<=0xdfff))return 0;
+                if(value<65536){units[0]=(wchar_t)value;return 1;}
+                value-=65536;units[0]=0xd800+(value>>10);units[1]=0xdc00+(value&1023);return 2;
+            }
+            static const struct {const char *name;wchar_t value[5];} names[]={
+#include "entities.inc"
+            };
+            size_t lo=0,hi=sizeof(names)/sizeof(names[0]);
+            char key[35];memcpy(key,p+1,n);key[n]=0;
+            while(lo<hi){
+                size_t mid=(lo+hi)/2;
+                int cmp=strcmp(key,names[mid].name);
+                if(!cmp){wcscpy(units,names[mid].value);return (int)wcslen(units);}
+                if(cmp<0)hi=mid;else lo=mid+1;
+            }
+        }
+    }
+    unsigned char b=(unsigned char)*p;
+    *bytes=b<128?1:b<224?2:b<240?3:4;
+    return *bytes>left?0:MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,p,(int)*bytes,units,4);
+}
 static char *reformat_html(const char *src,const wchar_t *before,const wchar_t *after) {
     size_t start,end,frag,stop,i,j=0,k=0;
     if (!src || !before || !after || !html_number(src,"StartHTML:",&start) ||
@@ -89,27 +130,34 @@ static char *reformat_html(const char *src,const wchar_t *before,const wchar_t *
         }
         if ((src[i]=='\r' ||src[i]=='\n') && before[j]!=src[i]) {out[used++]=src[i++];continue;}
         if (!before[j] || !after[k]) goto bad;
-        wchar_t ch=0;
-        if (stop-i>=6 && !memcmp(src+i,"&nbsp;",6)) {ch=before[j]==160?160:L' ';i+=6;}
-        else if (stop-i>=5 && !memcmp(src+i,"&amp;",5)) {ch=L'&';i+=5;}
-        else {
-            unsigned char b=(unsigned char)src[i];
-            int len=b<128?1:b<224?2:3;
-            if (i+len>stop || MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,src+i,len,&ch,1)!=1) goto bad;
-            i+=len;
-        }
-        if (ch!=before[j++]) goto bad;
-        if (after[k]==0x200c && ch!=L' ' && ch!=0x200c && after[k+1]==ch) {
-            memcpy(out+used,"&#8204;",7);used+=7;++k;
-        }
-        if (after[k]==L' ' && ch!=L' ' && after[k+1]==ch) {out[used++]=' ';++k;}
-        wchar_t c=after[k++];
-        if (c==L'<' || c==L'>' || c==L'&' || c==160) {
-            int n=snprintf(out+used,cap-used,"&#%u;",(unsigned)c);if(n<0) goto bad;used+=(size_t)n;
-        } else {
-            int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,&c,1,out+used,4,NULL,NULL);
-            if (!n) goto bad;
-            used+=(size_t)n;
+        wchar_t units[5]={0};size_t bytes=0;
+        int count=html_units(src+i,stop-i,units,&bytes);
+        if(!count)goto bad;
+        i+=bytes;
+        for(int u=0;u<count;u++){
+            wchar_t ch=units[u];
+            if(ch==160 && before[j]==L' ')ch=L' ';
+            if(!before[j] || !after[k] || ch!=before[j++])goto bad;
+            if ((after[k]==0x200c || after[k]==L' ') && ch!=after[k] && after[k+1]==ch) {
+                if(after[k++]==0x200c){memcpy(out+used,"&#8204;",7);used+=7;}
+                else out[used++]=' ';
+            }
+            wchar_t c=after[k];
+            int width=1;
+            if(ch>=0xd800 && ch<=0xdbff){
+                if(++u>=count || before[j++]!=units[u] || c<0xd800 || c>0xdbff)goto bad;
+                width=2;
+            }
+            if(c==L'<' || c==L'>' || c==L'&' || c==160){
+                int n=snprintf(out+used,cap-used,"&#%u;",(unsigned)c);
+                if(n<0 || (size_t)n>=cap-used)goto bad;
+                used+=(size_t)n;
+            }else{
+                int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,after+k,width,out+used,4,NULL,NULL);
+                if(!n)goto bad;
+                used+=(size_t)n;
+            }
+            k+=width;
         }
     }
     if (table && (!wcscmp(before+j,L"\r\n") || !wcscmp(before+j,L"\n")) &&

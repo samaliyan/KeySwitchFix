@@ -74,7 +74,7 @@ static unsigned multi_for(const wchar_t *app) {
 }
 static void multi_load(void) {
     wchar_t entries[12000];
-    init_composition();lex_init();
+    init_composition();
     multi_drop();set_count=0;configured=0;
     if(!g_data_directory[0] || !path_join(multi_path,MAX_PATH,g_data_directory,L"\\",L"languages-v6.ini"))return;
     int ui=(int)GetPrivateProfileIntW(L"Manager",L"UI",0,multi_path);
@@ -207,7 +207,7 @@ static int multi_spell(int id,const wchar_t *word,wchar_t *out) {
     size_t n=wcslen(word);int found=0;
     if(id<2 || n<3 || n>KS_MAX_WORD || multi_rank(id,word))return 0;
     if(lex_spell(id,word,out) && multi_rank(id,out)>=2)return 1;
-    if(n<4 || indexes[id].count)return 0;
+    if(n<4 || pack_index(id).count)return 0;
     for(size_t j=1;j<n;j++){
         wchar_t tmp[KS_MAX_WORD+1];wcscpy(tmp,word);
         if(tmp[j]==tmp[j-1])wmemmove(tmp+j,tmp+j+1,n-j);
@@ -217,6 +217,19 @@ static int multi_spell(int id,const wchar_t *word,wchar_t *out) {
         wcscpy(out,tmp);found=1;
     }
     return found;
+}
+/* Do not silently change short words, identifiers or capitalized names.
+   Even a unique swap needs a frequent destination for shorter inputs. */
+static int pack_action(int id,const wchar_t *word,const wchar_t *target,int mode,int suggest){
+    size_t n=wcslen(word);
+    if(!mode || n<3 || ks_technical(word))return 0;
+    for(size_t i=0;i<n;i++)
+        if(ks_to_lower(word[i])!=word[i] || wcschr(L"0123456789_@./:#\\-+",word[i]))return 0;
+    if(suggest)return 1;
+    if(n<5)return 0;
+    int rank=multi_rank(id,target);
+    if(rank<2 || ((n<8 || mode==1) && rank<3))return 0;
+    return edit_quality(word,target)==4 || (mode==KS_SPELL_AGGRESSIVE && n>=8 && rank==3);
 }
 static int multi_boundary(HWND w,UINT key) {
     KS_DECISION d={0};
@@ -236,13 +249,8 @@ static int multi_boundary(HWND w,UINT key) {
         return apply_decision(w,&d,g_word_count,key,0)?1:-1;
     }
     if(dst<0 && !rank && spell_extra && !focus_facts(w)->no_spelling && !focus_facts(w)->autocorrect_app && profile_spell()!=KS_SPELL_OFF && multi_spell(id,d.original,d.replacement)){
-        /* Two swapped letters are applied without asking only from five
-           letters up. In three or four, a swap turns one real word, name
-           or abbreviation into another (acm/cam, andrae/andrea), and the
-           pack word list is the only thing that says the typed one is
-           unknown: those are suggested, or left to Aggressive. */
+        if(!pack_action(id,d.original,d.replacement,profile_spell(),suggest_mode))return 0;
         int simple=edit_quality(d.original,d.replacement)==4 && wcslen(d.original)>=5;
-        if(!simple && profile_spell()!=KS_SPELL_AGGRESSIVE && !suggest_mode)return 0;
         d.target_slot=src;d.confidence=simple?72:50;
         if(!allow_decision(w,&d,key,0,1) || !send_replacement(w,g_word_count,d.replacement,key,0,src))return -1;
         store_undo(w,&d,key,0);g_undo.spelling=1;stats_count_correction(d.original,1);

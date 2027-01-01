@@ -253,6 +253,8 @@ uint32_t ks_idle_delay_ms(int sensitivity, uint32_t average_key_interval_ms);
 #define KS_PACK_MAX_LANGIDS 4
 
 typedef struct KS_LANG_PACK {
+    const unsigned char *edit_data;
+    uint32_t edit_bytes;
     KS_LANG_PROFILE profile;
     wchar_t english_name[48];
     wchar_t native_name[48];

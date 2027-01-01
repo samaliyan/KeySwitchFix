@@ -233,14 +233,9 @@ static struct {
     HANDLE thread;
     CLIPBOARD_SNAPSHOT snapshot;
     wchar_t *text;
-    int reading;
+    int reading, timeout;
 } clip_job;
-static DWORD WINAPI render_clipboard(LPVOID unused) {
-    (void)unused;
-    if (clip_job.reading) clip_job.text = clipboard_text_copy();
-    else clipboard_snapshot_take(&clip_job.snapshot);
-    return 0;
-}
+#include "clip_reader.inc"
 static int begin_render(int reading) {
     clip_job.reading = reading;
     clip_job.thread = CreateThread(NULL, 0, render_clipboard, NULL, 0, NULL);
@@ -539,6 +534,13 @@ static void continue_selection_cleanup(void) {
         case 5:
             if (WaitForSingleObject(clip_job.thread, 0) != WAIT_OBJECT_0) return;
             CloseHandle(clip_job.thread);
+            if(clip_job.timeout){
+                ZeroMemory(&clip_job,sizeof(clip_job));
+                set_activity(L"Clipboard read timed out (3 s). Try again.");
+                if(g_cleanup_step==6)g_cleanup_step=4;
+                else finish_selection_cleanup();
+                return;
+            }
             g_cleanup_saved_clipboard = clip_job.snapshot;
             ZeroMemory(&clip_job, sizeof(clip_job));
 #else
@@ -602,6 +604,13 @@ static void continue_selection_cleanup(void) {
         case 6:
             if (WaitForSingleObject(clip_job.thread, 0) != WAIT_OBJECT_0) return;
             CloseHandle(clip_job.thread);
+            if(clip_job.timeout){
+                ZeroMemory(&clip_job,sizeof(clip_job));
+                set_activity(L"Clipboard read timed out (3 s). Try again.");
+                if(g_cleanup_step==6)g_cleanup_step=4;
+                else finish_selection_cleanup();
+                return;
+            }
             text = clip_job.text;
             rich=reading_rich;
             memset(&reading_rich,0,sizeof(reading_rich));
@@ -642,10 +651,25 @@ static void continue_selection_cleanup(void) {
                 SetTimer(g_window, ID_TIMER_CLEANUP, 50, NULL);
                 return;
             }
-            if (preview_selection && cleanup_target_unchanged()) {
+            int plain_prompt=0;
+#ifndef KS_WIN32SIM
+            if(rich.formatted){
+                UINT format=0;
+                HGLOBAL probe=rich_handle(text,&format);
+                if(probe)GlobalFree(probe);
+                else plain_prompt=1;
+            }
+#endif
+            if ((plain_prompt || preview_selection) && cleanup_target_unchanged()) {
                 wchar_t prompt[180];
                 preview_text=text;preview_at=GetTickCount();preview_answer=0;g_cleanup_step=7;
                 swprintf(prompt,180,TR(L"F8 to paste  •  Esc to cancel\n%.112ls%ls"),text,wcslen(text)>112?L"…":L"");
+#ifndef KS_WIN32SIM
+                if(plain_prompt){
+                    rich_release(&rich);
+                    swprintf(prompt,180,L"Formatting unavailable. F8: paste plain text • Esc: cancel\n%.100ls",text);
+                }
+#endif
                 show_hint(prompt);
 #ifndef KS_WIN32SIM
                 if (!offer_popup || !IsWindowVisible(offer_popup)) preview_answer=-1;

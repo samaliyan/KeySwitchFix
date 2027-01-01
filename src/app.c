@@ -27,7 +27,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.2.1"
+#define APP_VERSION L"6.3.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -253,7 +253,7 @@ static int g_cleanup_hotkey_registered;
 static wchar_t g_update_version[24];
 #ifndef KS_WIN32SIM
 /*
- * The locking contract (6.2.1). Everything the engine knows (the word
+ * The locking contract (6.3.0). Everything the engine knows (the word
  * being typed, the history, the Undo record, focus facts, settings) is
  * shared by two threads and guarded by engine_lock:
  *   - the input thread (input_thread.inc) runs the low-level hooks. It only
@@ -8396,6 +8396,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     (void)previous;
     (void)show_command;
     (void)command_line_ansi;
+#ifndef KS_WIN32SIM
+    if(command_line_ansi && !strncmp(command_line_ansi,"--ksf-clip ",11))
+        return reader_main(command_line_ansi+11);
+#endif
 
     g_instance = instance;
 #ifndef KS_WIN32SIM

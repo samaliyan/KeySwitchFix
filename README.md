@@ -11,6 +11,12 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
+## 6.3.0 release candidate
+
+[Installation and verification](docs/V630.md) · The stable download below still points to the previous release.
+
+**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. To install or update one language later, extract its ZIP, open Languages, select the matching language and use **＋ / ↻ .kslang**. Use **− .kslang** to remove an unused pack. Windows keyboard layouts are managed separately.
+
 ## Dashboard
 
 Open the tray icon to see the six-page dashboard. Use the globe selector for the interface language and the moon or sun for light and dark themes. In **Languages**, choose Detect, select two or more available layouts and Save. In **Applications**, enter a program name such as WINWORD.EXE to save an override. The overview example illustrates German and US English, independently of your actual enabled keyboards.

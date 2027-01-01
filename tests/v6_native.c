@@ -110,10 +110,11 @@ static int benchmark(const char *path,int stress){
 #include <time.h>
 #include "soak.inc"
 #include "pairs.inc"
+#include "quality.inc"
 int main(int argc,char **argv){
     if(argc!=2)return 2;
     int offline=!strcmp(argv[1],"--cached-layouts");
-    if(!offline && strcmp(argv[1],"--allow-desktop"))return 2;
+    if(strcmp(argv[1],"--quality") && !offline && strcmp(argv[1],"--allow-desktop"))return 2;
     DisableProcessWindowsGhosting();
     g_instance=GetModuleHandleW(NULL);
     if (!load_bloom_resource(IDR_EN_BLOOM, &g_english_bloom) ||
@@ -137,6 +138,10 @@ int main(int argc,char **argv){
     if(!apply_language_pair())return 2;
     multi_load();
     if(configured || set_count || borrowed)return 2;
+    if(!strcmp(argv[1],"--quality")){
+        multi_drop();int result=quality();
+        multi_drop();release_language_pair();RemoveDirectoryW(g_data_directory);return result;
+    }
     if(offline){
         FILE *map=fopen("dist/windows-v6.map","rb");if(!map)return 2;
         for(int i=0;i<LANG_COUNT;i++){

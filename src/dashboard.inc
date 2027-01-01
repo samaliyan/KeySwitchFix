@@ -115,7 +115,9 @@ static void dash_sync(const wchar_t *status){
     n+=swprintf(text+n,12000-n,L",%u|",(unsigned)(g_stats.today_layout+g_stats.today_spelling));
     for(int i=0;i<set_count;i++)if(!wcspbrk(sets[i].app,L"|;="))
         n+=swprintf(text+n,12000-n,L"%ls=%u;",sets[i].app,sets[i].mask);
-    swprintf(text+n,12000-n,L"|%ls",status);
+    unsigned installed=3;
+    for(int i=2;i<LANG_COUNT;i++)if(find_language_choice(locales[i].code))installed|=LBITS(i);
+    swprintf(text+n,12000-n,L"|%ls|%u",status,installed);
     unlock_engine();
     view->lpVtbl->PostWebMessageAsString(view,text);
 }
@@ -217,6 +219,7 @@ static void dashboard_route(int page){
         dash_sync(page==1?L"languages":L"preferences");
     }
 }
+#include "pack_manager.inc"
 static void dispatch_dashboard(const wchar_t *cmd){
     const wchar_t *reply=L"";
     if(!wcscmp(cmd,L"ready")){
@@ -224,6 +227,9 @@ static void dispatch_dashboard(const wchar_t *cmd){
         dash_found=multi_detect(0);
         if(pending_page)reply=pending_page==1?L"languages":L"preferences";
         pending_page=0;
+    }else if(!wcsncmp(cmd,L"pack+ ",6) || !wcsncmp(cmd,L"pack- ",6)){
+        int result=manage_pack(_wtoi(cmd+6),cmd[4]==L'-');
+        reply=result<0?L"":result?L"mask":L"error";
     }else if(!wcscmp(cmd,L"hide")){
         ShowWindow(dash,SW_HIDE);return;
     }else if(!wcsncmp(cmd,L"adv ",4)){

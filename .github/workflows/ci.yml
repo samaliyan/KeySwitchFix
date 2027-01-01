@@ -88,6 +88,9 @@ jobs:
           retention-days: 14
           path: |
             dist/KeySwitchFix-Setup.exe
+            dist/KeySwitchFix-Base.exe
+            dist/packs/*.zip
+            dist/packs/SHA256SUMS.txt
             dist/KeySwitchFix-Uninstall.exe
             dist/KeySwitchFix.exe
             dist/SHA256SUMS.txt
@@ -96,7 +99,7 @@ jobs:
   windows:
     name: Windows native tests and dialogs
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,3 +113,4 @@ jobs:
           python -m pip install ziglang==0.14.1 wordfreq==3.1.1
           $zig = python -c "import ziglang,pathlib;print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
           ./build-windows.ps1 -Zig $zig -RequirePacks
+          ./tests/run-quality.ps1 -Zig $zig

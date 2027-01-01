@@ -33,6 +33,23 @@ int main(void) {
         CHECK(fixed && strstr(fixed,"<b>FIRST SECOND THIRD</b>"));free(fixed);
         CHECK(!reformat_html(html,L"first xsecond third",L"FIRST SECOND THIRD"));
     }
+    {
+        const char *fmt="StartHTML:%010u\r\nEndHTML:%010u\r\nStartFragment:%010u\r\nEndFragment:%010u\r\n";
+        char html[1024];
+        const char *body="<a href=\"https://example.org/\"><b>x&lt;&gt;&quot;&#39;&amp;&nbsp;👩‍💻&#x1f600;&#128512;&NotEqualTilde;</b></a>";
+        unsigned start=(unsigned)snprintf(html,sizeof(html),fmt,0,0,0,0),stop=start+(unsigned)strlen(body);
+        snprintf(html,sizeof(html),fmt,start,stop,start,stop);strcat(html,body);
+        const wchar_t *before=L"x<>\"'& 👩‍💻😀😀\u2242\u0338";
+        const wchar_t *after=L"X<>\"'& 👩‍💻😀😀\u2242\u0338";
+        char *fixed=reformat_html(html,before,after);
+        CHECK(fixed && strstr(fixed,"<a href=\"https://example.org/\"><b>X") && strstr(fixed,"👩‍💻😀😀"));
+        char *back=reformat_html(fixed,after,before);CHECK(back);free(back);free(fixed);
+        wchar_t units[5];size_t bytes;
+        CHECK(!html_units("&#xD800;",8,units,&bytes));
+        CHECK(!html_units("&#1114112;",10,units,&bytes));
+        CHECK(!html_units("\xf0\x9f",2,units,&bytes));
+        CHECK(!reformat_html(html,L"wrong",after));
+    }
     puts("RTF conversion, reverse conversion and rejection checks passed.");
     CHECK(GetCurrentDirectoryW(MAX_PATH,cwd)>0);
     CHECK(path_join(g_data_directory,MAX_PATH,cwd,L"\\",L"dist\\v5-test"));

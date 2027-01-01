@@ -174,9 +174,18 @@ cd ..
   -o dist/KeySwitchFix-Setup.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid -lgdi32 -luxtheme -ldwmapi \
   -Wl,/subsystem:windows
 
+cd resources
+"$ZIG" rc /d KSF_BASE=1 /:auto-includes gnu /c 65001 /fo base.res installer.rc
+cd ..
+"$ZIG" cc -target x86_64-windows-gnu -DUNICODE -D_UNICODE -std=c11 -O2 \
+  -Wall -Wextra -Werror -Isrc -Iresources src/installer.c resources/base.res \
+  -o dist/KeySwitchFix-Base.exe -luser32 -lshell32 -ladvapi32 -lole32 -luuid -lgdi32 -luxtheme -ldwmapi \
+  -Wl,/subsystem:windows
+
+python3 tools/package_languages.py
 python3 tests/verify_pe.py
 cd dist
-sha256sum KeySwitchFix-Setup.exe KeySwitchFix-Uninstall.exe KeySwitchFix.exe > SHA256SUMS.txt
+sha256sum KeySwitchFix-Base.exe KeySwitchFix-Setup.exe KeySwitchFix-Uninstall.exe KeySwitchFix.exe > SHA256SUMS.txt
 if ls languages/*.kslang > /dev/null 2>&1; then
   sha256sum languages/*.kslang >> SHA256SUMS.txt
 fi
