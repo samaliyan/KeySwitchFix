@@ -29,7 +29,7 @@ span{white-space:pre-wrap;overflow-wrap:anywhere}#prompt{font-size:24px;color:#1
 label{display:block}#msg{color:#995500}#typing{width:100%}nav{margin:8px 0}
 @media(max-width:750px){article{grid-template-columns:1fr}}
 </style>
-<h1>KeySwitchFix 6.1.0 · Language review</h1>
+<h1>KeySwitchFix 6.2.0 · Language review</h1>
 <header><select id="lang"></select> <button id="save">Export JSON</button> Import <input id="load" type="file" accept=".json">
 <div id="msg" role="status"></div>
 Offline. Save progress with Export before closing. Import replaces your current review. Notes are included in exports. Practice text is discarded. Use only the example below.</header>

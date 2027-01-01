@@ -1,3 +1,9 @@
+## [6.2.0] — Stable
+
+- Move all seven advanced settings sections into the dashboard, including application profiles, personal words and diagnostics. WebView2 is now required for settings.
+- Ask before discarding edits, normalize application names and prevent edits while keyboard selections are being saved.
+- Report unavailable conversion shortcuts and refine Persian terminology.
+
 ## [6.1.0] — Stable
 
 - Add a localized, offline dashboard with dark mode and per-app keyboard selection.

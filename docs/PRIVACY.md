@@ -20,7 +20,7 @@ changes, sentence termination, and unsupported punctuation. The application
 also reads the foreground executable name and keyboard layout to apply
 exclusions and select the correct mapping.
 
-## Dashboard in the development build
+## Dashboard in 6.2
 
 The dashboard renders a bundled local document in Microsoft Edge WebView2. It receives interface settings, application profile names, keyboard availability and aggregate counters. The My words page requests the personal dictionary locally. Advanced diagnostics can display the current application, the most corrected word and the latest correction if explanation is enabled. The dashboard does not receive clipboard contents or send this data to a server. Windows and WebView2 may maintain their own cache, diagnostics and update traffic. The local WebView2 profile is under the KeySwitchFix Dashboard data folder. The uninstaller's settings cleanup does not currently clear that subfolder.
 
