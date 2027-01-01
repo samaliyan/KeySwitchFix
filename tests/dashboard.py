@@ -56,7 +56,7 @@ if __name__=='__main__':
         p.on("pageerror",lambda e:(print(e),errors.append(str(e))))
         p.add_init_script("""let cb;
         const data=['0','0','79','63','1073741823','3','0','1','8,6,187,3024,8,3,4,5,10,23,6,3,14','word.exe=3',''];
-        window.chrome.webview={addEventListener:(_,f)=>cb=f,postMessage:m=>{
+        window.chrome.webview={addEventListener:(_,f)=>window.testReply=cb=f,postMessage:m=>{
           if(m.startsWith('ui '))data[0]=m.slice(3);
           if(m==='dark')data[1]=1-data[1];
           if(m.startsWith('toggle '))data[2]^=1<<Number(m.slice(7));
@@ -64,6 +64,49 @@ if __name__=='__main__':
         }}""")
         p.goto(Path("resources/dashboard.html").resolve().as_uri())
         matrix(p)
+        # Never fetch or execute an installer. Exercise exactly what the
+        # dashboard asks its native host to do for every translated label.
+        checked=p.evaluate("""() => {
+          const requests=[];
+          bridge.postMessage=cmd=>requests.push(cmd);
+          const response=data=>window.testReply({data});
+          const click=(id,index,cmd)=>{
+            const button=document.querySelectorAll('#'+id+' button')[index];
+            if (!button||!button.textContent.trim())throw Error(cmd);
+            button.click();
+            if(requests.pop()!==cmd)throw Error('Unexpected command: '+cmd);
+          };
+          let count=0;
+          for(let ui=0;ui<30;ui++)for(let dark of [false,true]){
+            state.ui=ui;state.dark=dark;
+            go(5);
+            response('NET|0|0|1|0||0');
+            click('releaseActions',0,'check-release');
+            response('NET|0|0|2|0|v99.0.0|16000000');
+            click('releaseActions',1,'apply-release');
+            response('NET|1|0|-1|58|v99.0.0|16000000');
+            if(!document.querySelector('aside').inert)throw Error('editing unlocked');
+            click('releaseActions',0,'stop-download');
+            response('NET|1|0|6|58|v99.0.0|16000000');
+            if(document.querySelector('aside').inert)throw Error('editing locked');
+            go(1);
+            for(let i=2;i<30;i++){
+               packId=i;state.installed=3;refreshNet();
+               click('packActions',0,'fetch-pack '+catalog[i].code);
+               response('NET|2|'+i+'|-1|50||0');
+               click('packActions',0,'stop-download');
+               state.installed|=1<<i;
+               response('NET|2|'+i+'|3|100||0');
+               click('packActions',0,'fetch-pack '+catalog[i].code);
+               click('packActions',1,'pack+ '+i);
+               click('packActions',2,'pack- '+i);
+               count++;
+            }
+          }
+          return count
+        }""")
+        assert checked==1680
+        print('PASS dashboard command routes',checked)
         assert not errors,errors
         b.close()
 

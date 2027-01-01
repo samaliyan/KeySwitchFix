@@ -11,11 +11,17 @@
   [Download](https://github.com/samaliyan/KeySwitchFix/releases/latest) · [Persian README](README_FA.md) · [Report a bug](https://github.com/samaliyan/KeySwitchFix/issues/new?template=bug_report.yml)
 </div>
 
+## Updates in 6.4.0 · [How it works](docs/V640.md)
+
+**Settings → Check for updates** checks GitHub once. If a newer stable build exists, select **Update and restart**. Setup installations keep existing packs and preferences. Portable copies need write access to their folder. The daily notification under Advanced settings is optional. Versions before 6.4 need a one-time manual upgrade.
+
+In **Languages**, select a language and click **Download and install**, **Update** or **Remove**. Update fetches the latest pack even if it is already current. Remove it from active language pairs and profiles before deleting. Online installation uses Windows tar.exe. Use **Local file** for offline import. English and Persian are built in. Windows keyboard layouts must still be enabled separately.
+
 ## Choose your installer
 
 [Installation and verification](docs/V630.md) · [Download Base for Windows x64](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.3.0/KeySwitchFix-Base.exe)
 
-**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. To install or update one language later, [download its language pack](https://github.com/samaliyan/KeySwitchFix-Languages#readme) and extract the ZIP, open Languages, select the matching language and use **＋ / ↻ .kslang**. Use **− .kslang** to remove an unused pack. Windows keyboard layouts are managed separately.
+**Base** includes English and Persian. **Setup** contains all 28 additional offline packs. Use the language button to select a subset. For 6.3.0 or an offline installation, [download a pack](https://github.com/samaliyan/KeySwitchFix-Languages#readme), extract the ZIP and import the matching .kslang file from Languages. Windows keyboard layouts are managed separately.
 
 ## Dashboard
 
@@ -114,7 +120,7 @@ Choose the interface language separately from your keyboards. Translations inclu
 - **Exclude this app** from the tray menu and `Ctrl + Win + K` to pause/resume
 - Localized dashboard (settings apply instantly), tray controls and a Statistics page with diagnostics
 - Per-user installer, desktop/Start Menu shortcuts, startup option, and clean uninstaller
-- Local text processing. Only the optional update check uses the network. No telemetry or background service.
+- Local text processing. Only requested downloads and update checks use the network. No telemetry or background service.
 - Compact native executable with all word resources embedded
 
 ## Language pairs
@@ -166,7 +172,7 @@ All team members must use multi-factor authentication on GitHub and SignPath. On
 
 [Privacy policy](https://github.com/samaliyan/KeySwitchFix/blob/main/docs/PRIVACY.md) · [Report a problem](https://github.com/samaliyan/KeySwitchFix/issues)
 
-Text processing stays local. The optional update check contacts GitHub only when enabled. See the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+Text processing stays local. Manual downloads and update checks contact GitHub. Daily checks are optional. See the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Use
 
@@ -196,7 +202,7 @@ Selection commands use the Windows clipboard. Copied text can appear in clipboar
 During automatic correction, KeySwitchFix tracks the current word and sentence in
 memory, bounded to 32 words or 512 characters. That history is discarded on
 caret movement, mouse clicks, window changes, sentence termination, or
-unsupported punctuation. Text processing is local. The optional update check connects to GitHub through WinHTTP.
+unsupported punctuation. Text processing is local. Requested downloads and update checks connect to GitHub through WinHTTP.
 Personal words and optional writing memory are stored locally. Application profiles include executable names.
 Password fields (standard Windows fields,
 and browser fields that report themselves as protected through

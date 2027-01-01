@@ -216,18 +216,33 @@ static void dashboard_route(int page){
     dashboard_show();
     if(ready61 && view){
         pending_page=0;
-        dash_sync(page==1?L"languages":L"preferences");
+        dash_sync(page==1?L"languages":page==5?L"updates":L"preferences");
     }
 }
 #include "pack_manager.inc"
+#include "download.inc"
 static void dispatch_dashboard(const wchar_t *cmd){
     const wchar_t *reply=L"";
     if(!wcscmp(cmd,L"ready")){
         ready61=1;KillTimer(dash,2);
+        if(transfer.task)SetTimer(dash,64,200,NULL);
         dash_found=multi_detect(0);
-        if(pending_page)reply=pending_page==1?L"languages":L"preferences";
+        if(pending_page)reply=pending_page==1?L"languages":pending_page==5?L"updates":L"preferences";
         pending_page=0;
+    }else if(!wcscmp(cmd,L"check-release")){
+        net_start(NET_CHECK,0);return;
+    }else if(!wcscmp(cmd,L"apply-release")){
+        net_start(NET_UPDATE,0);return;
+    }else if(!wcscmp(cmd,L"stop-download")){
+        if(transfer.task)InterlockedExchange(&transfer.cancel,1);
+        return;
+    }else if(!wcsncmp(cmd,L"fetch-pack ",11)){
+        int id=locale_code(cmd+11);
+        if(id>=2 && id<LANG_COUNT)net_start(NET_LANGUAGE,id);
+        else net_report(NET_INVALID);
+        return;
     }else if(!wcsncmp(cmd,L"pack+ ",6) || !wcsncmp(cmd,L"pack- ",6)){
+        if(transfer.task){net_report(-1);return;}
         int result=manage_pack(_wtoi(cmd+6),cmd[4]==L'-');
         reply=result<0?L"":result?L"mask":L"error";
     }else if(!wcscmp(cmd,L"hide")){
@@ -265,6 +280,7 @@ static LRESULT CALLBACK dash_proc(HWND w,UINT m,WPARAM p,LPARAM l){
         if(p)SetTimer(w,1,3000,NULL);else KillTimer(w,1);
         return 0;
     case WM_TIMER:
+        if(p==64){net_poll();return 0;}
         if(p==2 && !ready61){dash_fallback();return 0;}
         if(p==1 && IsWindowVisible(w))dash_sync(L"tick");
         return 0;
@@ -396,6 +412,11 @@ static void dashboard_show(void){
 }
 static void dashboard_close(void){
     web_failed=web_closed=1;
+    if(transfer.task){
+        InterlockedExchange(&transfer.cancel,1);
+        if(WaitForSingleObject(transfer.task,0)==WAIT_OBJECT_0)discard_download(&transfer);
+        CloseHandle(transfer.task);transfer.task=NULL;
+    }
     dash_teardown();
     if(loader){FreeLibrary(loader);loader=NULL;}
     drop_web_loader();

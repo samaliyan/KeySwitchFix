@@ -1,3 +1,8 @@
+## [6.4.0] - Unreleased
+
+- Download, install and refresh offline language packs directly from the language repository.
+- Check for a stable app release on demand and install it after confirmation.
+
 ## [6.3.0] — Stable
 
 - Base installer with English and Persian, full offline installer with selectable languages and 28 individual ZIP updates.

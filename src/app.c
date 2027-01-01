@@ -27,7 +27,7 @@
 #endif
 
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.3.0"
+#define APP_VERSION L"6.4.0"
 #define APP_MUTEX L"Local\\KeySwitchFix.Native.2.0"
 #define WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 
@@ -253,7 +253,7 @@ static int g_cleanup_hotkey_registered;
 static wchar_t g_update_version[24];
 #ifndef KS_WIN32SIM
 /*
- * The locking contract (6.3.0). Everything the engine knows (the word
+ * The locking contract (6.4.0). Everything the engine knows (the word
  * being typed, the history, the Undo record, focus facts, settings) is
  * shared by two threads and guarded by engine_lock:
  *   - the input thread (input_thread.inc) runs the low-level hooks. It only
@@ -5938,6 +5938,12 @@ static void show_tray_menu(int x, int y) {
         wchar_t label[64];
         swprintf(label, 64, TR(L"Download version %ls\u2026"), g_update_version);
         AppendMenuW(menu, MF_STRING, IDM_UPDATE, label);
+#ifndef KS_WIN32SIM
+    } else {
+        wchar_t label[128];
+        safe_copy(label,128,TR(L"Chec&k for updates"));
+        AppendMenuW(menu,MF_STRING,IDM_UPDATE,label);
+#endif
     }
 #ifdef KS_WIN32SIM
     AppendMenuW(menu, MF_STRING, IDM_EXIT, TR(L"Exit"));
@@ -6350,11 +6356,9 @@ static void update_tray_tip(void) {
 /* ---- Update check (4.4, opt-in) -------------------------------------------- */
 
 /*
- * Off by default: KeySwitchFix makes no network request unless the user
- * turns "Check for updates" on. Then, once a day, one HTTPS request asks
- * GitHub for the latest release tag. Nothing about the user or their
- * typing is sent, nothing is downloaded or installed: a newer version is
- * announced in the tray, and the menu opens the release page.
+ * The optional daily notification is independent of on-demand checks.
+ * Explicit language and app transfers are handled in download.inc.
+ * The request contains no typing, settings or persistent user ID.
  */
 #define UPDATE_RELEASES_PAGE L"https://github.com/samaliyan/KeySwitchFix/releases/latest"
 
@@ -8005,7 +8009,11 @@ static LRESULT window_dispatch(HWND window,UINT message,WPARAM wparam,LPARAM lpa
                             : TR(L"Writing language: the first language wins ambiguous collisions."));
                     return 0;
                 case IDM_UPDATE:
+#ifdef KS_WIN32SIM
                     ShellExecuteW(NULL, L"open", UPDATE_RELEASES_PAGE, NULL, NULL, SW_SHOWNORMAL);
+#else
+                    dashboard_route(5);
+#endif
                     return 0;
                 case IDM_EXIT:
                     g_exit_requested = 1;
@@ -8437,6 +8445,21 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line_an
     g_show_message = RegisterWindowMessageW(L"KeySwitchFix.ShowDashboard");
 #ifndef KS_WIN32SIM
     InitializeCriticalSection(&engine_lock);
+    if(command_line_ansi && !strncmp(command_line_ansi,"--ksf-restart ",14)){
+        DWORD pid=(DWORD)strtoul(command_line_ansi+14,NULL,10);
+        HANDLE parent=OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+        if(parent){
+            wchar_t self[MAX_PATH],prior[MAX_PATH],backup[MAX_PATH];DWORD size=MAX_PATH;
+            DWORD len=GetModuleFileNameW(NULL,self,MAX_PATH);
+            wchar_t suffix[48];
+            swprintf(suffix,48,L".previous-%lu",pid);
+            if(len && len<MAX_PATH && path_join(backup,MAX_PATH,self,L"",suffix) &&
+               QueryFullProcessImageNameW(parent,0,prior,&size) &&
+               (!_wcsicmp(prior,self)||!_wcsicmp(prior,backup)) &&
+               WaitForSingleObject(parent,15000)==WAIT_OBJECT_0)DeleteFileW(backup);
+            CloseHandle(parent);
+        }
+    }
 #endif
     mutex = CreateMutexW(NULL, TRUE, APP_MUTEX);
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {

@@ -26,4 +26,13 @@ try {
     if($LASTEXITCODE){throw "reader compile"}
     & "$root/KeySwitchFix.exe"
     if($LASTEXITCODE){throw "reader or pack test"}
+    & $Zig @flags tests/update_cycle.c @libs -o dist/cycle64.exe
+    if($LASTEXITCODE){throw "update test compile"}
+    python tests/update_cycle.py
+    if($LASTEXITCODE){throw "update cycle"}
+    & $Zig @flags tests/restart_test.c @libs -o dist/restart_test.exe
+    if($LASTEXITCODE){throw "restart probe compile"}
+    $env:KSF_ZIG=$Zig
+    python tests/restart_test.py
+    if($LASTEXITCODE){throw "portable restart"}
 } finally {Pop-Location}

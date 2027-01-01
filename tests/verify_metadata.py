@@ -57,7 +57,8 @@ def main() -> None:
         require(readme, "SignPath Foundation")
         require(readme, "/blob/main/docs/PRIVACY.md")
     require("docs/RELEASE_HEADER.md", "[Code signing policy]")
-    require(".github/workflows/release.yml", "--notes-file docs/RELEASE_HEADER.md")
+    require(".github/workflows/release.yml", "cat ../docs/RELEASE_HEADER.md")
+    require(".github/workflows/release.yml", "--notes-file release-notes.md")
 
     bloom_shapes = {
         "resources/en.bloom": (1 << 21, 9),

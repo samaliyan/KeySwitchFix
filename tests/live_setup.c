@@ -64,6 +64,13 @@ static int exercise(void) {
 #ifdef KSF_BASE
     CHECK(GetFileAttributesW(pack)==INVALID_FILE_ATTRIBUTES);
     CHECK(GetFileAttributesW(g_app_path)!=INVALID_FILE_ATTRIBUTES);
+    CHECK(CreateDirectoryW(g_languages_directory,NULL) || GetLastError()==ERROR_ALREADY_EXISTS);
+    CHECK(CopyFileW(L"dist\\languages\\de.kslang",pack,TRUE));
+    CHECK(WritePrivateProfileStringW(L"Test",L"Sentinel",L"17",g_settings_path));
+    CHECK(perform_install(NULL,startup_default()) && !*g_install_problems);
+    CHECK(GetPrivateProfileIntW(L"Test",L"Sentinel",0,g_settings_path)==17);
+    CHECK(GetFileAttributesW(pack)!=INVALID_FILE_ATTRIBUTES);
+    puts("PASS Base upgrade preserved settings and installed languages");
     CHECK(perform_uninstall(1,0));
     puts("PASS base installation without language files, shortcuts and removal");
     return 0;

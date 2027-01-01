@@ -30,20 +30,15 @@ Theme and quick controls are saved in languages-v6.ini and existing preference f
 
 [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to requests sent to GitHub.
 
-Since 4.4 the Correction page has a **Check for updates** switch. It is off
-unless you turn it on. When it is on, the program sends one HTTPS request a
-day to `api.github.com` for the latest release tag of this project. The
-request carries no identifier, no settings and nothing you typed; GitHub
-sees your IP address, as any web request does. Nothing is downloaded or
-installed: a newer version is announced in the tray, and the menu opens the
-release page in your browser.
+The daily notification is off by default. Enabling it checks the latest stable release on GitHub at most once a day. **Settings → Check for updates** makes a one-time check without enabling the daily notification. Installing an update requires a separate **Update and restart** action. Installed copies use the Base installer to retain language packs. Portable copies replace their executable in place.
+
+**Languages → Download and install** or **Update** fetches the selected pack from [KeySwitchFix-Languages](https://github.com/samaliyan/KeySwitchFix-Languages). Manual imports and removal work offline. The app contacts api.github.com, github.com and GitHub's download hosts over HTTPS. GitHub receives ordinary request metadata including the IP address, app version and selected filename. The file name identifies the requested language. No typed text, clipboard data, settings or personal dictionary is sent. The app checks file size and SHA-256 against GitHub release metadata before use. This check does not replace a publisher signature. Temporary download files may remain after interruption.
 
 ## Data not collected
 
 KeySwitchFix does not:
 
-- connect to the internet, unless you turn on **Check for updates** (off by
-  default; see below);
+- connect for updates unless you request a check, start a download or enable daily checks;
 - include analytics, telemetry, advertisements, or crash uploaders;
 - write typed text, sentences or correction history to files, the registry,
   or the Windows Event Log (two exceptions store single words only and are
@@ -70,4 +65,4 @@ Standard Win32 password edits, password fields that report the protected state t
 
 ## Verifiability
 
-The application imports WinHTTP for the optional release check. GitHub Actions runs independent build checks. The v5.0.0 Windows binaries were built and tested locally. The release includes SHA-256 checksums.
+The application uses WinHTTP for release checks and downloads. GitHub Actions runs independent build checks. The v5.0.0 Windows binaries were built and tested locally. The release includes SHA-256 checksums.
