@@ -8,9 +8,9 @@
 
 از بخش «تنظیمات» وارد «تنظیمات پیشرفته» شوید. اصلاح، تایپ، حافظه، تنظیمات نوشتن، پروفایل برنامه‌ها، واژه‌نامه و آمار داخل همان داشبورد باز می‌شوند. تنظیمات اصلاح و تایپ مستقیم اعمال می‌شوند. برای فهرست استثناها و پروفایل‌ها «ذخیره» و برای تنظیمات نوشتن «اعمال تنظیمات» را بزنید. نمایش رابط به WebView2 نیاز دارد. نصب‌کنندهٔ اختیاری WebView2 در بستهٔ ZIP به اینترنت نیاز دارد. [جزئیات انتشار](docs/V62.md)
 
-## نسخهٔ پایدار ۶٫۲٫۰
+## نسخهٔ پایدار ۶٫۲٫۱
 
-**[دانلود نصب‌کننده](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.0/KeySwitchFix-Setup.exe)** · [نسخهٔ بدون نصب](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.0/KeySwitchFix-6.2.0-Windows-x64.zip) · [یادداشت انتشار](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.2.0) · [هش فایل‌ها](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.0/SHA256SUMS.txt)
+**[دانلود نصب‌کننده](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/KeySwitchFix-Setup.exe)** · [نسخهٔ بدون نصب](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/KeySwitchFix-6.2.1-Windows-x64.zip) · [یادداشت انتشار](https://github.com/samaliyan/KeySwitchFix/releases/tag/v6.2.1) · [هش فایل‌ها](https://github.com/samaliyan/KeySwitchFix/releases/download/v6.2.1/SHA256SUMS.txt)
 
 در چیدمان آلمانی جای Y و Z با انگلیسی آمریکا عوض می‌شود. اگر به‌جای `keyboard` نوشته‌اید `kezboard`، متن را انتخاب کنید و **Ctrl + Win + Z** را بزنید. در جهت عکس هم ممکن است به‌جای واژهٔ آلمانی `Zeit` عبارت `Yeit` را تایپ کنید.
 
@@ -18,7 +18,7 @@
 
 روی نماد برنامه کنار ساعت راست‌کلیک کنید و **Languages** یا **زبان‌ها** را باز کنید. «شناسایی» چیدمان‌های فعال ویندوز را انتخاب می‌کند. حداقل دو زبان موجود را انتخاب کنید و ذخیره کنید. برای تنظیم جداگانه، ابتدا نام فایل اجرایی مثل notepad.exe را وارد کنید. پاک کردن همهٔ انتخاب‌ها و ذخیره، تنظیم پیش‌فرض را برمی‌گرداند. زبان رابط و گزینهٔ املا سراسری‌اند. پس از تغییر کیبوردهای ویندوز دوباره شناسایی و ذخیره کنید.
 
-این انتشار امضای دیجیتال ندارد. [سیاست امضا](#code-signing-policy) و [گزارش آزمون‌ها](docs/V62.md) را ببینید. برای کاهش خطا بین چیدمان‌های مشابه، در هر برنامه فقط زبان‌های موردنیازتان را فعال کنید.
+این انتشار امضای دیجیتال ندارد. [سیاست امضا](#code-signing-policy) و [گزارش آزمون‌ها](docs/V62.md) و [اصلاح‌های ۶٫۲٫۱](docs/V621.md) را ببینید. برای کاهش خطا بین چیدمان‌های مشابه، در هر برنامه فقط زبان‌های موردنیازتان را فعال کنید.
 
 ## ۳۰ زبان پشتیبانی‌شده
 

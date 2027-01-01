@@ -31,7 +31,7 @@ static int setup_language(void) {
 #define SETUP_LABEL(i,fallback) fallback
 #endif
 #define APP_NAME L"KeySwitchFix"
-#define APP_VERSION L"6.2.0"
+#define APP_VERSION L"6.2.1"
 #define APP_WINDOW_CLASS L"KeySwitchFix.MainWindow.2"
 #define WM_APP_EXIT (WM_APP + 9)
 

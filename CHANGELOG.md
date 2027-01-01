@@ -1,6 +1,6 @@
-## [Unreleased]
+## [6.2.1] — Stable
 
-Fixes found in a review of 6.2.0. No new features.
+Fixes found in a review of 6.2.0. No new features. See [6.2.1](docs/V621.md).
 
 - Correction no longer stops while a message box, a file picker or the tray menu is open. They were shown with the engine lock held, so every key passed through uncorrected until they were closed (also on a first run without WebView2). The locking contract is now written down in `src/app.c`.
 - IME pop-up events change the engine state under the lock.
